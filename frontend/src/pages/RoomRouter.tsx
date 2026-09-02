@@ -1,10 +1,9 @@
-import { lazy, Suspense, useEffect } from "react";
+import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
 import { useRoomContext, type RoomData } from "../context/RoomContext";
 import { socket, startRoomRecovery } from "../socket";
-
-const CoTyPhuRoom = lazy(() => import("./CoTyPhuRoom"));
-const Room = lazy(() => import("./Room"));
+import Room from "./Room";
+import CoTyPhuRoom from "./CoTyPhuRoom";
 
 function RoomLoadingScreen() {
   return (
@@ -45,9 +44,5 @@ export default function RoomRouter() {
 
   if (!room || room.id !== roomId) return <RoomLoadingScreen />;
 
-  return (
-    <Suspense fallback={<RoomLoadingScreen />}>
-      {room.gameMode === "co_ty_phu" ? <CoTyPhuRoom /> : <Room />}
-    </Suspense>
-  );
+  return room.gameMode === "co_ty_phu" ? <CoTyPhuRoom /> : <Room />;
 }

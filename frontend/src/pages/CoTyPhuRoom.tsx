@@ -29,6 +29,13 @@ export default function CoTyPhuRoom() {
     };
   }, [nav, roomId, setRoom]);
 
+  // Prefetch component GameCoTyPhu trong khi chờ trong phòng để chuyển cảnh tức thì
+  useEffect(() => {
+    import("./GameCoTyPhu").catch((err) => {
+      console.error("Lỗi tải trước GameCoTyPhu:", err);
+    });
+  }, []);
+
   if (!room || room.gameMode !== "co_ty_phu") return null;
 
   const isHost = room.hostId === clientId;

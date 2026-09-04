@@ -1905,7 +1905,7 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
     ensureRoomGameRules(room);
     clearDisconnectedCleanup(roomId, clientId);
     const existingPlayerIndex = room.players.findIndex((p) => p.id === clientId);
-    if (room.gameMode === "co_ty_phu" && room.phase === "playing" && existingPlayerIndex < 0) {
+    if ((room.gameMode === "co_ty_phu" || room.gameMode === "co_ty_phu_2") && room.phase === "playing" && existingPlayerIndex < 0) {
       socket.emit("errorMessage", "Ván Cờ tỷ phú đã bắt đầu, bạn không thể vào giữa ván.");
       return;
     }
@@ -1939,6 +1939,7 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
     socket.join(roomId);
     socket.emit("roomJoined", toPublicRoom(room));
     ctx.io.to(roomId).emit("roomUpdated", toPublicRoom(room));
+    if (room.gameMode === "co_ty_phu" || room.gameMode === "co_ty_phu_2") return;
     syncPrivateRoleStateForSocket(socket, roomId, room, clientId); // Cần sync sau emit roomUpdated để tránh bị ghi đè reset wolfMaxTargets trở về 1 khiến sói không thể chọn nhiều mục tiêu
   });
 
@@ -1959,7 +1960,7 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
         ctx.io.to(roomId).emit("roomUpdated", toPublicRoom(room));
       }
       socket.emit("roomUpdated", toPublicRoom(room));
-      if (room.gameMode === "co_ty_phu") {
+      if (room.gameMode === "co_ty_phu" || room.gameMode === "co_ty_phu_2") {
         callback?.({ ok: true });
         return;
       }
@@ -2720,6 +2721,16 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
         socket.emit("errorMessage", result.message);
         return;
       }
+      ctx.io.to(roomId).emit("roomUpdated", toPublicRoom(room));
+      ctx.io.to(roomId).emit("gameStarted");
+      return;
+    }
+
+    if (room.gameMode === "co_ty_phu_2") {
+      if (clientId !== room.hostId) return;
+      room.phase = "playing";
+      room.gameOver = false;
+      room.hasPlayedMatch = true;
       ctx.io.to(roomId).emit("roomUpdated", toPublicRoom(room));
       ctx.io.to(roomId).emit("gameStarted");
       return;

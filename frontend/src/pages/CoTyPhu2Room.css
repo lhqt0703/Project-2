@@ -1,0 +1,55 @@
+.ctp2-room-page {
+  min-height: 100dvh;
+  padding: clamp(20px, 5vw, 48px) 18px;
+  color: #fff7e8;
+  background:
+    radial-gradient(circle at 15% 0%, rgba(255, 177, 83, 0.2), transparent 34%),
+    radial-gradient(circle at 88% 92%, rgba(139, 74, 154, 0.22), transparent 38%),
+    #120e18;
+}
+
+.ctp2-room-header,
+.ctp2-room-card {
+  width: min(760px, 100%);
+  margin-inline: auto;
+}
+
+.ctp2-room-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.ctp2-room-header div { text-align: center; }
+.ctp2-room-header span,
+.ctp2-room-title span { color: #ffb456; font-size: 10px; font-weight: 900; letter-spacing: 0.18em; }
+.ctp2-room-header h1 { margin: 3px 0 0; font-size: clamp(22px, 5vw, 34px); }
+.ctp2-room-header button { border-color: var(--glass-border); background: var(--glass-bg); }
+
+.ctp2-room-card {
+  padding: clamp(22px, 5vw, 38px);
+  border: 1px solid var(--glass-border);
+  border-radius: 28px;
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.4);
+}
+
+.ctp2-room-title { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.ctp2-room-title h2 { margin: 5px 0 0; font-size: clamp(25px, 6vw, 38px); }
+.ctp2-room-title > strong { color: #ffb456; white-space: nowrap; }
+.ctp2-room-players { display: grid; gap: 9px; margin: 26px 0; }
+.ctp2-room-players > div { display: grid; grid-template-columns: 36px 1fr auto; align-items: center; gap: 10px; padding: 13px 15px; border: 1px solid rgba(255,255,255,.08); border-radius: 15px; background: rgba(255,255,255,.035); }
+.ctp2-room-players b { color: rgba(255,255,255,.35); }
+.ctp2-room-players small { color: #ffb456; font-weight: 900; }
+.ctp2-room-note { color: rgba(255,255,255,.58); line-height: 1.55; }
+.ctp2-room-notice { color: #ffd39c; text-align: center; }
+.ctp2-room-start { width: 100%; margin-top: 12px; padding: 16px; border: 0; border-radius: 15px; color: #2a1406; background: linear-gradient(135deg, #ffd082, #ff8c55); font-weight: 900; cursor: pointer; }
+.ctp2-room-waiting { padding: 16px; margin-top: 12px; border-radius: 15px; background: rgba(255,255,255,.04); color: rgba(255,255,255,.55); text-align: center; }
+
+@media (max-width: 520px) {
+  .ctp2-room-header { align-items: flex-start; }
+  .ctp2-room-header button { padding: 7px 8px; font-size: 11px; }
+}

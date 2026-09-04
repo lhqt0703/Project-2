@@ -1546,7 +1546,7 @@ export default function Room() {
       <GameRulesModal
         open={showRulesModal}
         title="Thiết lập luật chơi cho phòng"
-        gameMode={room.gameMode === "co_ty_phu" ? undefined : room.gameMode}
+        gameMode={room.gameMode === "co_ty_phu" || room.gameMode === "co_ty_phu_2" ? undefined : room.gameMode}
         initialRules={room.pendingGameRules || room.gameRules || DEFAULT_ROOM_GAME_RULES}
         availableNightActionRoles={availableNightActionRoles}
         includedElementalRoles={(room.roles || []).filter((role) => ELEMENTAL_ROLE_SET.has(role))}
@@ -1569,7 +1569,7 @@ export default function Room() {
       <GameRulesModal
         open={showCurrentRulesModal}
         title="Luật hiện tại của phòng"
-        gameMode={room.gameMode === "co_ty_phu" ? undefined : room.gameMode}
+        gameMode={room.gameMode === "co_ty_phu" || room.gameMode === "co_ty_phu_2" ? undefined : room.gameMode}
         initialRules={room.gameRules || DEFAULT_ROOM_GAME_RULES}
         availableNightActionRoles={availableNightActionRoles}
         includedElementalRoles={(room.roles || []).filter((role) => ELEMENTAL_ROLE_SET.has(role))}

@@ -8,6 +8,7 @@ import ConfirmModal from "../components/ConfirmModal";
 const GameDaNghich = lazy(() => import("./GameDaNghich"));
 const GameSoiMu = lazy(() => import("./GameSoiMu"));
 const GameCoTyPhu = lazy(() => import("./GameCoTyPhu"));
+const GameCoTyPhu2 = lazy(() => import("./GameCoTyPhu2"));
 
 export default function Game() {
   const { room, setRoom } = useRoomContext();
@@ -21,6 +22,18 @@ export default function Game() {
   useEffect(() => {
     if (!roomId) return;
     if (room && room.id === roomId) return;
+
+    if (roomId === "mock-ctp2") {
+      setRoom({
+        id: roomId,
+        hostId: "P1",
+        gameMode: "co_ty_phu_2",
+        players: [{ id: "P1", name: "Người thử nghiệm" }],
+        phase: "playing",
+        gameOver: false,
+      });
+      return;
+    }
 
     if (roomId === "mock-8" || roomId === "mock-dusk") {
       const isDebugHeartExplosion = new URLSearchParams(window.location.search).get("debugHeartExplosion") === "1";
@@ -150,7 +163,9 @@ export default function Game() {
         </div>
       }
     >
-      {room.gameMode === "co_ty_phu" ? (
+      {room.gameMode === "co_ty_phu_2" ? (
+        <GameCoTyPhu2 />
+      ) : room.gameMode === "co_ty_phu" ? (
         <GameCoTyPhu />
       ) : room.gameMode === "soi_mu" ? (
         <GameSoiMu />

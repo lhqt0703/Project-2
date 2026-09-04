@@ -1,0 +1,274 @@
+.ctp2-game-page {
+  --ctp2-amber: #ffb052;
+  --ctp2-cream: #fff0cf;
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  color: var(--ctp2-cream);
+  background:
+    radial-gradient(circle at 50% -12%, rgba(245, 147, 58, 0.2), transparent 34%),
+    linear-gradient(180deg, #17101d 0%, #0d0b12 52%, #130e17 100%);
+  user-select: none;
+}
+
+.ctp2-minimap-zone {
+  height: 5svh;
+  display: grid;
+  place-content: center;
+  gap: 4px;
+  padding: max(7px, env(safe-area-inset-top)) 18px 5px;
+}
+
+.ctp2-minimap {
+  position: relative;
+  width: min(22vw, 260px);
+  aspect-ratio: 8 / 5;
+  overflow: hidden;
+  border: 1px solid rgba(255, 219, 161, 0.22);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.035);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.35);
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.ctp2-minimap img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: fill;
+  pointer-events: none;
+}
+
+.ctp2-minimap-window {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 9%;
+  border: 2px solid var(--ctp2-amber);
+  border-radius: 6px;
+  background: rgba(255, 176, 82, 0.12);
+  box-shadow: 0 0 0 1px rgba(20, 10, 6, 0.55), 0 0 14px rgba(255, 176, 82, 0.4);
+  pointer-events: none;
+}
+
+.ctp2-minimap-hint {
+  color: rgba(255, 240, 207, 0.46);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-align: center;
+}
+
+.ctp2-board-viewport {
+  overflow-x: auto;
+  overflow-y: hidden;
+  display: flex;
+  align-items: center;
+  scrollbar-width: none;
+  cursor: grab;
+  touch-action: none;
+  overscroll-behavior-x: contain;
+}
+
+.ctp2-board-viewport::-webkit-scrollbar {
+  display: none;
+}
+
+.ctp2-board-viewport.is-dragging {
+  cursor: grabbing;
+}
+
+.ctp2-board {
+  --ctp2-board-height: calc(95svh - 24px);
+  --ctp2-tile-size: round(nearest, calc(var(--ctp2-board-height) * 0.088), 1px);
+  /* TofuEditing: chỉnh 5px để giảm khoảng cách theo đúng hướng nghiêng của ô. */
+  --ctp2-tile-gap-reduction: 10.5px;
+  --ctp2-tile-step-x: round(nearest, calc((var(--ctp2-tile-size) + 0.1px) * 0.66 - var(--ctp2-tile-gap-reduction) * 0.8204), 1px);
+  --ctp2-tile-step-y: round(nearest, calc((var(--ctp2-tile-size) + 0.1px) * 0.46 - var(--ctp2-tile-gap-reduction) * 0.5718), 1px);
+  position: relative;
+  flex: 0 0 auto;
+  width: calc(var(--ctp2-board-height) * 1.6);
+  height: var(--ctp2-board-height);
+  margin-inline: max(12px, calc((100vw - (var(--ctp2-board-height) * 1.6)) / 2));
+  padding: 0;
+  background: transparent;
+}
+
+.ctp2-board-center {
+  position: absolute;
+  inset: 5.6% 3.5%;
+  background:
+    radial-gradient(circle at 50% 45%, rgba(231, 158, 88, 0.38), transparent 42%),
+    linear-gradient(145deg, rgba(116, 62, 45, 0.82), rgba(35, 22, 34, 0.92));
+  box-shadow: inset 0 0 90px rgba(0, 0, 0, 0.38), 0 28px 80px rgba(0, 0, 0, 0.35);
+}
+
+.ctp2-board-watermark {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  pointer-events: none;
+}
+
+.ctp2-board-watermark span {
+  color: rgba(255, 176, 82, 0.48);
+  font-size: clamp(10px, 1.8svh, 17px);
+  font-weight: 900;
+  letter-spacing: 0.28em;
+}
+
+.ctp2-board-watermark strong {
+  color: rgba(255, 240, 207, 0.5);
+  font-size: clamp(42px, 9svh, 82px);
+  line-height: 0.92;
+  letter-spacing: -0.07em;
+}
+
+.ctp2-board-watermark small {
+  margin-top: 10px;
+  color: rgba(255, 240, 207, 0.36);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.ctp2-tile {
+  position: absolute;
+  width: var(--ctp2-tile-size);
+  height: 34px;
+  height: var(--ctp2-tile-size);
+  min-width: 0;
+  overflow: visible;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  transition: filter 140ms ease;
+}
+
+.ctp2-tile img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.ctp2-tile span {
+  position: absolute;
+  z-index: 2;
+  top: 16%;
+  left: 10%;
+  min-width: 20px;
+  padding: 2px 4px;
+  border-radius: 4px;
+  color: #fff7e8;
+  background: rgba(17, 9, 17, 0.75);
+  font: 800 clamp(7px, 1.15svh, 11px)/1.2 ui-monospace, monospace;
+  pointer-events: none;
+}
+
+.ctp2-tile.is-selected {
+  filter: brightness(1.12) drop-shadow(0 0 10px rgba(255, 176, 82, 0.9));
+}
+
+.ctp2-tile-hitbox {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  transform: rotateX(45deg) rotateZ(-45deg);
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.ctp2-tile-hitbox:focus-visible {
+  outline: 2px solid var(--ctp2-amber);
+  outline-offset: -3px;
+}
+
+.ctp2-board.is-layout-editing .ctp2-tile {
+  cursor: grab;
+}
+
+.ctp2-board.is-layout-editing .ctp2-tile:active {
+  cursor: grabbing;
+}
+
+.ctp2-future-zone {
+  height: 0svh;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0 16px max(8px, env(safe-area-inset-bottom));
+}
+
+.ctp2-future-zone span {
+  color: rgba(255, 240, 207, 0.22);
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+}
+
+.ctp2-layout-editor {
+  width: min(620px, 100%);
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 9px;
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  background: var(--glass-bg-strong);
+  backdrop-filter: var(--glass-blur);
+}
+
+.ctp2-layout-editor>div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ctp2-layout-editor strong {
+  color: var(--ctp2-amber);
+  font-size: 11px;
+}
+
+.ctp2-layout-editor>div span {
+  overflow: hidden;
+  color: rgba(255, 240, 207, 0.55);
+  font-size: 9px;
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ctp2-layout-editor button {
+  padding: 8px 10px;
+  border-color: var(--glass-border);
+  background: var(--glass-bg);
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+@media (max-width: 540px) {
+  .ctp2-layout-editor {
+    grid-template-columns: 1fr auto;
+  }
+
+  .ctp2-layout-editor>div {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 900px) {
+  .ctp2-minimap {
+    width: min(24vw, 270px);
+  }
+}

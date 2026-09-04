@@ -4,6 +4,7 @@ import { useRoomContext, type RoomData } from "../context/RoomContext";
 import { socket, startRoomRecovery } from "../socket";
 import Room from "./Room";
 import CoTyPhuRoom from "./CoTyPhuRoom";
+import CoTyPhu2Room from "./CoTyPhu2Room";
 
 function RoomLoadingScreen() {
   return (
@@ -44,5 +45,6 @@ export default function RoomRouter() {
 
   if (!room || room.id !== roomId) return <RoomLoadingScreen />;
 
+  if (room.gameMode === "co_ty_phu_2") return <CoTyPhu2Room />;
   return room.gameMode === "co_ty_phu" ? <CoTyPhuRoom /> : <Room />;
 }

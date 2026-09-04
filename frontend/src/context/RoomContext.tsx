@@ -197,7 +197,7 @@ export interface RoomData {
   players: Player[];
   hostId: string;
   warnedPlayerIds?: string[];
-  gameMode?: "da_nghich" | "soi_mu" | "co_ty_phu";
+  gameMode?: "da_nghich" | "soi_mu" | "co_ty_phu" | "co_ty_phu_2";
   soiMuState?: SoiMuState;
   daNghichState?: DaNghichState;
   coTyPhuState?: CoTyPhuState;

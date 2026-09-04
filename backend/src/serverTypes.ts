@@ -171,7 +171,7 @@ export interface Room {
   hasPlayedMatch?: boolean;
   players: Player[];
   hostId: string;
-  gameMode?: "da_nghich" | "soi_mu" | "co_ty_phu";
+  gameMode?: "da_nghich" | "soi_mu" | "co_ty_phu" | "co_ty_phu_2";
   soiMuState?: SoiMuState;
   daNghichState?: DaNghichState;
   coTyPhuState?: CoTyPhuState;

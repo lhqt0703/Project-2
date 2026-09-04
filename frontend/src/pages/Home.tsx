@@ -26,8 +26,12 @@ export default function Home() {
         Sói Mù
       </button>
 
-      <button onClick={() => nav("/lobby?mode=co_ty_phu")}>
+      <button onClick={() => nav("/lobby?mode=co_ty_phu")} style={{ marginRight: 10 }}>
         Cờ tỷ phú
+      </button>
+
+      <button onClick={() => nav("/lobby?mode=co_ty_phu_2")}>
+        Cờ Tỷ Phú 2.0
       </button>
     </div>
   );

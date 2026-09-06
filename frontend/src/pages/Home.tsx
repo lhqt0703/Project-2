@@ -13,7 +13,10 @@ export default function Home() {
       socket.emit("joinRoom", { roomId: autoRoom, name: autoName });
       nav(`/room?roomId=${autoRoom}`);
     }
-  }, []);
+
+    // ponytail: prefetch Lobby in background so clicking game modes navigates instantly
+    import("./Lobby").catch(() => {});
+  }, [nav]);
 
   return (
     <div style={{ padding: 20 }}>

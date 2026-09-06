@@ -196,6 +196,7 @@ import {
   startCoTyPhuRound,
   transferCoTyPhuMoney,
 } from "./coTyPhu.js";
+import { buyCoTyPhu2Land, claimCoTyPhu2Organizer, startCoTyPhu2Round, upgradeCoTyPhu2Land } from "./coTyPhu2.js";
 import { VIP_REAL_NAMES } from "./vip.js";
 
 const SPIRIT_WOLF_ROLE = "Linh sói";
@@ -2728,9 +2729,8 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
 
     if (room.gameMode === "co_ty_phu_2") {
       if (clientId !== room.hostId) return;
-      room.phase = "playing";
-      room.gameOver = false;
-      room.hasPlayedMatch = true;
+      if (room.phase === "playing" && !room.gameOver) return;
+      startCoTyPhu2Round(room);
       ctx.io.to(roomId).emit("roomUpdated", toPublicRoom(room));
       ctx.io.to(roomId).emit("gameStarted");
       return;
@@ -3004,6 +3004,36 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
     emitGameLogToSocket(roomId, room.hostId);
 
     checkAndEndGame(roomId, "after_game_start");
+  });
+
+  socket.on("coTyPhu2BuyLand", (payload: unknown, callback?: SocketActionAck) => {
+    if (!payload || typeof payload !== "object" || !("roomId" in payload)
+      || typeof payload.roomId !== "string" || !("tile" in payload)) return;
+    const room = rooms[payload.roomId];
+    if (!room) return;
+    const result = buyCoTyPhu2Land(room, clientId, payload.tile);
+    if (result.ok) ctx.io.to(room.id).emit("roomUpdated", toPublicRoom(room));
+    callback?.(result);
+  });
+
+  socket.on("coTyPhu2UpgradeLand", (payload: unknown, callback?: SocketActionAck) => {
+    if (!payload || typeof payload !== "object" || !("roomId" in payload)
+      || typeof payload.roomId !== "string" || !("tile" in payload)) return;
+    const room = rooms[payload.roomId];
+    if (!room) return;
+    const result = upgradeCoTyPhu2Land(room, clientId, payload.tile);
+    if (result.ok) ctx.io.to(room.id).emit("roomUpdated", toPublicRoom(room));
+    callback?.(result);
+  });
+
+  socket.on("coTyPhu2ClaimOrganizer", (payload: unknown, callback?: SocketActionAck) => {
+    if (!payload || typeof payload !== "object" || !("roomId" in payload)
+      || typeof payload.roomId !== "string") return;
+    const room = rooms[payload.roomId];
+    if (!room) return;
+    const result = claimCoTyPhu2Organizer(room, clientId);
+    if (result.ok) ctx.io.to(room.id).emit("roomUpdated", toPublicRoom(room));
+    callback?.(result);
   });
 
   socket.on("coTyPhuSetStartingMoney", ({ roomId, startingMoney }, callback?: SocketActionAck) => {

@@ -1,0 +1,72 @@
+.ctp2-land-panel {
+  position: fixed;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  left: 12px;
+  z-index: 500;
+  width: min(340px, calc(100vw - 24px));
+  max-height: 45svh;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--glass-border);
+  border-radius: 12px;
+  background: var(--glass-bg-strong);
+  backdrop-filter: var(--glass-blur);
+  color: var(--ctp2-cream);
+  font-size: 12px;
+}
+.ctp2-land-panel summary { cursor: pointer; font-weight: 700; }
+.ctp2-land-close { float: right; padding: 0 8px; border: 0; background: transparent; color: inherit; font-size: 20px; cursor: pointer; }
+.ctp2-game-page:has(.is-layout-editing) .ctp2-land-panel { bottom: 90px; }
+.ctp2-land-panel p { margin: 8px 0; }
+.ctp2-land-panel ol { margin: 8px 0; padding-left: 24px; }
+.ctp2-land-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.ctp2-land-actions button {
+  padding: 7px;
+  border: 1px solid var(--glass-border);
+  border-radius: 6px;
+  background: var(--glass-bg);
+  color: inherit;
+  cursor: pointer;
+}
+.ctp2-land-actions button:disabled { opacity: 0.4; cursor: default; }
+.ctp2-land-upgrade-btn {
+  background: rgba(234, 179, 8, 0.16) !important;
+  border-color: rgba(234, 179, 8, 0.45) !important;
+  color: #fef08a !important;
+  font-weight: 600;
+}
+.ctp2-land-upgrade-btn:hover:not(:disabled) {
+  background: rgba(234, 179, 8, 0.28) !important;
+  border-color: #facc15 !important;
+}
+.ctp2-max-level-text {
+  font-size: 11px;
+  color: rgba(254, 240, 138, 0.8);
+  padding: 6px 0;
+  font-style: italic;
+}
+.ctp2-land-organizer-btn {
+  background: rgba(249, 115, 22, 0.22) !important;
+  border-color: rgba(249, 115, 22, 0.55) !important;
+  color: #fed7aa !important;
+  font-weight: 700 !important;
+  box-shadow: 0 0 12px rgba(249, 115, 22, 0.25);
+}
+.ctp2-land-organizer-btn:hover:not(:disabled) {
+  background: rgba(249, 115, 22, 0.38) !important;
+  border-color: #fb923c !important;
+  box-shadow: 0 0 16px rgba(249, 115, 22, 0.45);
+}
+.ctp2-organizer-note {
+  display: block;
+  margin-top: 6px;
+  color: rgba(255, 240, 207, 0.65);
+  font-size: 11px;
+  font-style: italic;
+  line-height: 1.4;
+}
+.ctp2-land-bonus-tag {
+  color: #fb923c;
+  font-weight: 700;
+  font-style: normal;
+}

@@ -52,6 +52,11 @@ export default function Lobby() {
         : "Dạ Nghịch";
 
   useEffect(() => {
+    // ponytail: prefetch RoomRouter in background while user is in Lobby
+    import("./RoomRouter").catch(() => {});
+  }, []);
+
+  useEffect(() => {
     const handleRoomCreated = (room: RoomData) => {
       if (room?.id) setRoom(room);
       nav(`/room?roomId=${room.id}`);

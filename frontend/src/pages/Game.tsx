@@ -1,8 +1,9 @@
-import { lazy, Suspense, useEffect, useState } from "react";
-import { useRoomContext, DEFAULT_ROOM_GAME_RULES, type RoomData } from "../context/RoomContext";
-import { socket, startRoomRecovery } from "../socket";
-import { useLocation, useNavigate } from "react-router-dom";
-import ConfirmModal from "../components/ConfirmModal";
+import { lazy, Suspense, useEffect } from "react";
+import { useRoomContext, DEFAULT_ROOM_GAME_RULES } from "../context/RoomContext";
+import { useRoomSocketSync } from "./gameRoles/useRoomSocketSync";
+import { useLocation } from "react-router-dom";
+import RoomLoadStatus from "../components/RoomLoadStatus";
+import AppReadySignal from "../components/AppReadySignal";
 
 // Lazy-load the mode-specific game pages
 const GameDaNghich = lazy(() => import("./GameDaNghich"));
@@ -13,11 +14,14 @@ const GameCoTyPhu2 = lazy(() => import("./GameCoTyPhu2"));
 export default function Game() {
   const { room, setRoom } = useRoomContext();
   const location = useLocation();
-  const nav = useNavigate();
+
   const query = new URLSearchParams(location.search);
   const roomId = query.get("roomId");
 
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const isMock = roomId === "mock-ctp2" || roomId === "mock-8" || roomId === "mock-dusk";
+  const hasMatchingRoom = !!roomId && room?.id === roomId;
+  const modeOwnsRecovery = hasMatchingRoom && room.gameMode !== "co_ty_phu_2";
+  const errorMsg = useRoomSocketSync(isMock || modeOwnsRecovery ? null : roomId, setRoom);
 
   useEffect(() => {
     if (!roomId) return;
@@ -89,80 +93,14 @@ export default function Game() {
       return;
     }
 
-    const handleRoomUpdated = (updatedRoom: RoomData) => {
-      if (updatedRoom && updatedRoom.id === roomId) {
-        setRoom(updatedRoom);
-      }
-    };
-
-    const handleErrorMessage = (message: string) => {
-      setErrorMsg(message || "Có lỗi xảy ra khi tải phòng.");
-    };
-
-    socket.on("roomUpdated", handleRoomUpdated);
-    socket.on("errorMessage", handleErrorMessage);
-    const stopRoomRecovery = startRoomRecovery(roomId);
-
-    return () => {
-      socket.off("roomUpdated", handleRoomUpdated);
-      socket.off("errorMessage", handleErrorMessage);
-      stopRoomRecovery();
-    };
   }, [room, roomId, setRoom]);
 
-  if (!room) {
-    return (
-      <div
-        className="page-shell game-page"
-        style={{
-          padding: "1.25rem",
-          minHeight: "100vh",
-          backgroundColor: "#0f1115",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center"
-        }}
-      >
-        {errorMsg && (
-          <ConfirmModal
-            open={true}
-            title="Thông báo"
-            message={errorMsg}
-            infoOnly={true}
-            closeText="Quay lại sảnh"
-            onConfirm={() => {
-              setErrorMsg(null);
-              nav("/lobby");
-            }}
-            onCancel={() => {
-              setErrorMsg(null);
-              nav("/lobby");
-            }}
-          />
-        )}
-      </div>
-    );
+  if (!roomId || !hasMatchingRoom || errorMsg?.unavailable) {
+    return <RoomLoadStatus key={roomId} error={!roomId ? "Thiếu mã phòng." : errorMsg?.message} />;
   }
 
   return (
-    <Suspense
-      fallback={
-        <div
-        /* style={{ 
-          color: "#fff", 
-          display: "flex", 
-          alignItems: "center", 
-          justifyContent: "center", 
-          minHeight: "100vh",
-          backgroundColor: "#0f1115",
-          fontFamily: "var(--font-family, sans-serif)",
-          fontSize: "1.25rem"
-        }} */
-        >
-          {/* Đang tải giao diện trò chơi... */}
-        </div>
-      }
-    >
+    <Suspense fallback={<RoomLoadStatus />}>
       {room.gameMode === "co_ty_phu_2" ? (
         <GameCoTyPhu2 />
       ) : room.gameMode === "co_ty_phu" ? (
@@ -172,6 +110,7 @@ export default function Game() {
       ) : (
         <GameDaNghich />
       )}
+      <AppReadySignal rememberCurrentRoom />
     </Suspense>
   );
 }

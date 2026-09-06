@@ -201,6 +201,7 @@ export interface RoomData {
   soiMuState?: SoiMuState;
   daNghichState?: DaNghichState;
   coTyPhuState?: CoTyPhuState;
+  coTyPhu2State?: import("../../../backend/src/shared/coTyPhu2").CoTyPhu2State;
   nightTurnPlayerId?: string | null;
   serverTime?: number;
   hidePlayerRoleText?: boolean;
@@ -273,7 +274,7 @@ export const RoomProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const query = new URLSearchParams(window.location.search);
     const rId = query.get("roomId");
     if (rId) {
-      return sessionStorage.getItem(`playerRole:${rId}`) || null;
+      try { return sessionStorage.getItem(`playerRole:${rId}`) || null; } catch { return null; }
     }
     return null;
   });
@@ -286,7 +287,7 @@ export const RoomProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const query = new URLSearchParams(window.location.search);
       const rId = query.get("roomId");
       if (rId) {
-        sessionStorage.setItem(`playerRole:${rId}`, nextRole);
+        try { sessionStorage.setItem(`playerRole:${rId}`, nextRole); } catch { /* The server remains authoritative. */ }
       }
     };
 

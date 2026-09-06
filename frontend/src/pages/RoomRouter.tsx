@@ -1,50 +1,34 @@
-import { useEffect } from "react";
+
 import { useLocation } from "react-router-dom";
-import { useRoomContext, type RoomData } from "../context/RoomContext";
-import { socket, startRoomRecovery } from "../socket";
+import { useRoomContext } from "../context/RoomContext";
+import { useRoomSocketSync } from "./gameRoles/useRoomSocketSync";
 import Room from "./Room";
 import CoTyPhuRoom from "./CoTyPhuRoom";
 import CoTyPhu2Room from "./CoTyPhu2Room";
+import AppReadySignal from "../components/AppReadySignal";
 
-function RoomLoadingScreen() {
-  return (
-    <div style={{
-      minHeight: "100vh",
-      background: "#04060f",
-      color: "#fff",
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      fontFamily: "sans-serif"
-    }}>
-      Đang tải thông tin phòng...
-    </div>
-  );
-}
+import RoomLoadStatus from "../components/RoomLoadStatus";
 
 export default function RoomRouter() {
   const { room, setRoom } = useRoomContext();
   const location = useLocation();
   const roomId = new URLSearchParams(location.search).get("roomId");
 
-  useEffect(() => {
-    if (!roomId) return;
-    const handleRoomUpdated = (nextRoom: RoomData) => {
-      if (nextRoom && nextRoom.id === roomId) {
-        setRoom(nextRoom);
-      }
-    };
+  const error = useRoomSocketSync(roomId, setRoom);
+  if (!roomId || !room || room.id !== roomId || error?.unavailable) {
+    return <RoomLoadStatus key={roomId} error={!roomId ? "Thiếu mã phòng." : error?.message} />;
+  }
 
-    socket.on("roomUpdated", handleRoomUpdated);
-    const stopRoomRecovery = startRoomRecovery(roomId);
-    return () => {
-      socket.off("roomUpdated", handleRoomUpdated);
-      stopRoomRecovery();
-    };
-  }, [roomId, setRoom]);
+  const roomPage = room.gameMode === "co_ty_phu_2"
+    ? <CoTyPhu2Room />
+    : room.gameMode === "co_ty_phu"
+      ? <CoTyPhuRoom />
+      : <Room />;
 
-  if (!room || room.id !== roomId) return <RoomLoadingScreen />;
-
-  if (room.gameMode === "co_ty_phu_2") return <CoTyPhu2Room />;
-  return room.gameMode === "co_ty_phu" ? <CoTyPhuRoom /> : <Room />;
+  return (
+    <>
+      {roomPage}
+      <AppReadySignal rememberCurrentRoom />
+    </>
+  );
 }

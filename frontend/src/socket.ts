@@ -16,34 +16,39 @@ const DEV_CLIENT_ID_SESSION_KEY = "werewolfDevClientId";
 const SOCKET_LOG_LIMIT = 300;
 
 function getDevClientIdOverride() {
-  const allowDevClientId =
-    import.meta.env.DEV || import.meta.env.VITE_ALLOW_DEV_CLIENT_ID === "true";
-  if (!allowDevClientId) return null;
+  try {
+    const allowDevClientId =
+      import.meta.env.DEV || import.meta.env.VITE_ALLOW_DEV_CLIENT_ID === "true";
+    if (!allowDevClientId) return null;
 
-  const params = new URLSearchParams(window.location.search);
-  const queryClientId = params.get("devClientId")?.trim();
-  if (queryClientId) {
-    window.sessionStorage.setItem(DEV_CLIENT_ID_SESSION_KEY, queryClientId);
-    return queryClientId;
-  }
+    const params = new URLSearchParams(window.location.search);
+    const queryClientId = params.get("devClientId")?.trim();
+    if (queryClientId) {
+      window.sessionStorage.setItem(DEV_CLIENT_ID_SESSION_KEY, queryClientId);
+      return queryClientId;
+    }
 
-  return window.sessionStorage.getItem(DEV_CLIENT_ID_SESSION_KEY);
+    return window.sessionStorage.getItem(DEV_CLIENT_ID_SESSION_KEY);
+  } catch { return null; }
 }
 
 function getOrCreateClientId() {
   const devClientId = getDevClientIdOverride();
   if (devClientId) return devClientId;
 
-  let existing = window.localStorage.getItem(CLIENT_ID_STORAGE_KEY);
+  let existing: string | null | undefined;
+  try { existing = window.localStorage.getItem(CLIENT_ID_STORAGE_KEY); } catch { /* Storage is optional. */ }
 
   // ponytail: cookie fallback backup if localStorage is cleared by browser
-  if (!existing) {
-    const match = document.cookie.match(new RegExp('(^| )' + CLIENT_ID_STORAGE_KEY + '=([^;]+)'));
-    if (match) {
-      existing = match[2];
-      window.localStorage.setItem(CLIENT_ID_STORAGE_KEY, existing);
+  try {
+    if (!existing) {
+      const match = document.cookie.match(new RegExp('(^| )' + CLIENT_ID_STORAGE_KEY + '=([^;]+)'));
+      if (match) {
+        existing = match[2];
+        try { window.localStorage.setItem(CLIENT_ID_STORAGE_KEY, existing!); } catch { /* Keep the cookie identity. */ }
+      }
     }
-  }
+  } catch { /* Cookies may also be blocked. */ }
 
   if (existing) return existing;
 
@@ -56,9 +61,9 @@ function getOrCreateClientId() {
       ? crypto.randomUUID()
       : `client_${Date.now()}_${Math.random().toString(36).slice(2)}`;
 
-  window.localStorage.setItem(CLIENT_ID_STORAGE_KEY, nextId);
+  try { window.localStorage.setItem(CLIENT_ID_STORAGE_KEY, nextId); } catch { /* Continue with this document's identity. */ }
   // ponytail: set secure long-lived cookie as client ID backup
-  document.cookie = `${CLIENT_ID_STORAGE_KEY}=${nextId}; max-age=${10 * 365 * 24 * 60 * 60}; path=/; SameSite=Lax; Secure`;
+  try { document.cookie = `${CLIENT_ID_STORAGE_KEY}=${nextId}; max-age=${10 * 365 * 24 * 60 * 60}; path=/; SameSite=Lax; Secure`; } catch { /* Continue without persistence. */ }
   return nextId;
 }
 
@@ -117,7 +122,7 @@ export function requestRoomSync(roomId: string) {
   return emitSocketAction("getRoom", roomId);
 }
 
-export function startRoomRecovery(roomId: string, onRecovered?: () => void) {
+export function startRoomRecovery(roomId: string, onRecovered?: () => void, onFailure?: (result: SocketActionAck) => void) {
   let stopped = false;
   let syncing = false;
   let consecutiveTimeouts = 0;
@@ -141,6 +146,7 @@ export function startRoomRecovery(roomId: string, onRecovered?: () => void) {
       return;
     }
 
+    onFailure?.(result);
     if (result.reason !== "timeout") return;
     consecutiveTimeouts += 1;
     if (consecutiveTimeouts >= 2 && navigator.onLine) {

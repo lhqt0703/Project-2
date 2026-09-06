@@ -5,8 +5,13 @@ import { useRoomContext } from "../context/RoomContext";
 import boardMap from "../assets/CTP/bảnđồ.avif";
 import tileImage from "../assets/CTP/ô 1.avif";
 import "./GameCoTyPhu2.css";
+import CoTyPhu2LandPanel from "../components/CoTyPhu2LandPanel";
+import {
+  CO_TY_PHU_2_TILE_COUNT, CO_TY_PHU_2_START_PRICE,
+  CO_TY_PHU_2_ORGANIZER_TILE, CO_TY_PHU_2_ORGANIZER_BONUSES,
+} from "../../../backend/src/shared/coTyPhu2";
 
-const TILE_COUNT = 48;
+const TILE_COUNT = CO_TY_PHU_2_TILE_COUNT;
 const STEPS_PER_EDGE = TILE_COUNT / 4;
 
 gsap.registerPlugin(Draggable);
@@ -46,7 +51,7 @@ export default function GameCoTyPhu2() {
   const boardRef = useRef<HTMLDivElement>(null);
   const tileRefs = useRef<Array<HTMLDivElement | null>>([]);
   const dragRef = useRef({ pointerId: -1, startX: 0, startScrollLeft: 0, moved: false });
-  const [selectedTile, setSelectedTile] = useState(1);
+  const [selectedTile, setSelectedTile] = useState<number | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [minimapWindow, setMinimapWindow] = useState<MinimapWindow>({ left: 0, width: 100 });
   const [layoutNotice, setLayoutNotice] = useState("");
@@ -89,7 +94,6 @@ export default function GameCoTyPhu2() {
       },
       onDragStart() {
         const tileNumber = index + 1;
-        setSelectedTile(tileNumber);
         setLayoutNotice(`Đang căn ô ${String(tileNumber).padStart(2, "0")}`);
       },
       onDragEnd() {
@@ -149,7 +153,6 @@ export default function GameCoTyPhu2() {
     const viewport = viewportRef.current;
     if (!viewport) return;
     dragRef.current = { pointerId: event.pointerId, startX: event.clientX, startScrollLeft: viewport.scrollLeft, moved: false };
-    viewport.setPointerCapture(event.pointerId);
     setIsDragging(true);
   };
 
@@ -157,7 +160,10 @@ export default function GameCoTyPhu2() {
     const viewport = viewportRef.current;
     if (!viewport || dragRef.current.pointerId !== event.pointerId) return;
     const delta = event.clientX - dragRef.current.startX;
-    if (Math.abs(delta) > 5) dragRef.current.moved = true;
+    if (Math.abs(delta) > 5) {
+      dragRef.current.moved = true;
+      viewport.setPointerCapture(event.pointerId);
+    }
     viewport.scrollLeft = dragRef.current.startScrollLeft - delta;
   };
 
@@ -224,16 +230,27 @@ export default function GameCoTyPhu2() {
           <div className="ctp2-board-watermark" aria-hidden="true">
             <span>CỜ TỶ PHÚ</span>
             <strong>2.0</strong>
-            <small>Ô {String(selectedTile).padStart(2, "0")}</small>
+            {selectedTile !== null && <small>Ô {String(selectedTile).padStart(2, "0")}</small>}
           </div>
           {Array.from({ length: TILE_COUNT }, (_, index) => {
             const tileNumber = index + 1;
             const position = getTileGridPosition(tileNumber);
+            const land = room.coTyPhu2State?.lands.find(({ tile }) => tile === tileNumber);
+            const occupants = room.players.filter(({ id }) => room.coTyPhu2State?.positions[id] === tileNumber);
+            const isOrganizerTile = tileNumber === CO_TY_PHU_2_ORGANIZER_TILE;
+            const isOrganizerLand = Boolean(land?.ownerId && land.ownerId === room.coTyPhu2State?.organizerId);
+            const organizerBonusPercent = (room.coTyPhu2State?.organizerTier && room.coTyPhu2State.organizerTier > 0)
+              ? (CO_TY_PHU_2_ORGANIZER_BONUSES[room.coTyPhu2State.organizerTier] ?? 0) * 100
+              : 0;
+            const organizer = room.coTyPhu2State?.organizerId
+              ? room.players.find(({ id }) => id === room.coTyPhu2State?.organizerId)
+              : null;
+
             return (
               <div
                 key={tileNumber}
                 ref={(element) => { tileRefs.current[index] = element; }}
-                className={`ctp2-tile${selectedTile === tileNumber ? " is-selected" : ""}`}
+                className={`ctp2-tile${selectedTile === tileNumber ? " is-selected" : ""}${isOrganizerTile ? " is-organizer-tile" : ""}${isOrganizerLand ? " is-organizer-land" : ""}`}
                 style={{
                   left: `calc(50% + var(--ctp2-tile-step-x) * ${position.x})`,
                   top: `calc(50% + var(--ctp2-tile-step-y) * ${position.y})`,
@@ -242,9 +259,21 @@ export default function GameCoTyPhu2() {
               >
                 <img src={tileImage} alt="" draggable={false} />
                 <span>{String(tileNumber).padStart(2, "0")}</span>
+                <small className="ctp2-tile-status">
+                  {tileNumber === 1
+                    ? "↑ Cấp"
+                    : isOrganizerTile
+                      ? (organizer ? `Tổ chức · ${organizer.name}` : "Tổ chức (+50%)")
+                      : land?.ownerId
+                        ? `C${land.level}${isOrganizerLand && organizerBonusPercent ? ` (+${organizerBonusPercent}%)` : ""} · ${room.players.find(({ id }) => id === land.ownerId)?.name ?? "Chủ đất"}`
+                        : `${CO_TY_PHU_2_START_PRICE} tỷ`}
+                  {occupants.length > 0 && <b>{occupants.map(({ name }) => name).join(", ")}</b>}
+                </small>
                 <button
                   className="ctp2-tile-hitbox"
-                  aria-label={`Chọn ô ${tileNumber}`}
+                  aria-label={isOrganizerTile
+                    ? `Chọn ô 37: Nhận quyền tổ chức${organizer ? `, hiện do ${organizer.name} nắm (+${organizerBonusPercent}%)` : ""}${occupants.length ? `, ${occupants.map(({ name }) => name).join(", ")}` : ""}`
+                    : `Chọn ô ${tileNumber}${land?.ownerId ? `, cấp ${land.level}, giá trị ${land.value} tỷ` : ""}${occupants.length ? `, ${occupants.map(({ name }) => name).join(", ")}` : ""}`}
                   aria-pressed={selectedTile === tileNumber}
                   onClick={(event) => selectTile(tileNumber, event.currentTarget)}
                 />
@@ -265,6 +294,7 @@ export default function GameCoTyPhu2() {
           <span>CỜ TỶ PHÚ 2.0 · PHÒNG {room.id}</span>
         )}
       </section>
+      {selectedTile !== null && <CoTyPhu2LandPanel key={selectedTile} roomId={room.id} state={room.coTyPhu2State} players={room.players} selectedTile={selectedTile} onClose={() => setSelectedTile(null)} />}
     </main>
   );
 }

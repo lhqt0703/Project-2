@@ -1,0 +1,2 @@
+.room-load-status { min-height: 100svh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; color: #fff; background: var(--glass-bg-strong); text-align: center; }
+.room-load-status > div { display: flex; gap: 16px; align-items: center; }

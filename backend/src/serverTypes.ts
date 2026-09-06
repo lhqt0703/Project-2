@@ -175,6 +175,7 @@ export interface Room {
   soiMuState?: SoiMuState;
   daNghichState?: DaNghichState;
   coTyPhuState?: CoTyPhuState;
+  coTyPhu2State?: import("./shared/coTyPhu2.js").CoTyPhu2State;
   nightTurnPlayerId?: string | null;
   warnedPlayerIds?: string[];
   hidePlayerRoleText?: boolean;

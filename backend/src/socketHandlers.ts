@@ -196,7 +196,8 @@ import {
   startCoTyPhuRound,
   transferCoTyPhuMoney,
 } from "./coTyPhu.js";
-import { buyCoTyPhu2Land, claimCoTyPhu2Organizer, startCoTyPhu2Round, upgradeCoTyPhu2Land } from "./coTyPhu2.js";
+import { buyCoTyPhu2Land, claimCoTyPhu2Organizer, receiveCoTyPhu2Card, startCoTyPhu2Round, upgradeCoTyPhu2Land, useCoTyPhu2Card, payCoTyPhu2Rent } from "./coTyPhu2.js";
+import { coTyPhu2AuctionAction } from "./coTyPhu2Auction.js";
 import { VIP_REAL_NAMES } from "./vip.js";
 
 const SPIRIT_WOLF_ROLE = "Linh sói";
@@ -3012,6 +3013,58 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
     const room = rooms[payload.roomId];
     if (!room) return;
     const result = buyCoTyPhu2Land(room, clientId, payload.tile);
+    if (result.ok) ctx.io.to(room.id).emit("roomUpdated", toPublicRoom(room));
+    callback?.(result);
+  });
+
+  socket.on("coTyPhu2Auction", (payload: unknown, callback?: SocketActionAck) => {
+    if (!payload || typeof payload !== "object" || !("roomId" in payload) || typeof payload.roomId !== "string") {
+      callback?.({ ok: false, message: "Thông tin đấu giá không hợp lệ." }); return;
+    }
+    const room = rooms[payload.roomId];
+    if (!room) { callback?.({ ok: false, message: "Không tìm thấy phòng." }); return; }
+    const result = coTyPhu2AuctionAction(room, clientId, payload as Record<string, unknown>);
+    if (result.ok) ctx.io.to(room.id).emit("roomUpdated", toPublicRoom(room));
+    callback?.(result);
+  });
+
+  socket.on("coTyPhu2UseCard", (payload: unknown, callback?: SocketActionAck) => {
+    if (!payload || typeof payload !== "object" || !("roomId" in payload)
+      || typeof payload.roomId !== "string" || !("receiptId" in payload)) {
+      callback?.({ ok: false, message: "Thông tin sử dụng thẻ không hợp lệ." });
+      return;
+    }
+    const room = rooms[payload.roomId];
+    if (!room) { callback?.({ ok: false, message: "Không tìm thấy phòng." }); return; }
+    const result = useCoTyPhu2Card(room, clientId, payload.receiptId);
+    if (result.ok) ctx.io.to(room.id).emit("roomUpdated", toPublicRoom(room));
+    callback?.(result);
+  });
+
+  socket.on("coTyPhu2PayRent", (payload: unknown, callback?: SocketActionAck) => {
+    if (!payload || typeof payload !== "object" || !("roomId" in payload)
+      || typeof payload.roomId !== "string" || !("tile" in payload)) {
+      callback?.({ ok: false, message: "Thông tin trả tiền không hợp lệ." }); return;
+    }
+    const room = rooms[payload.roomId];
+    if (!room) { callback?.({ ok: false, message: "Không tìm thấy phòng." }); return; }
+    const result = payCoTyPhu2Rent(room, clientId, payload.tile);
+    if (result.ok) ctx.io.to(room.id).emit("roomUpdated", toPublicRoom(room));
+    callback?.(result);
+  });
+
+  socket.on("coTyPhu2ReceiveCard", (payload: unknown, callback?: SocketActionAck) => {
+    if (!payload || typeof payload !== "object" || !("roomId" in payload)
+      || typeof payload.roomId !== "string" || !("tile" in payload) || !("code" in payload)) {
+      callback?.({ ok: false, message: "Thông tin bốc thẻ không hợp lệ." });
+      return;
+    }
+    const room = rooms[payload.roomId];
+    if (!room) {
+      callback?.({ ok: false, message: "Không tìm thấy phòng." });
+      return;
+    }
+    const result = receiveCoTyPhu2Card(room, clientId, payload.tile, payload.code);
     if (result.ok) ctx.io.to(room.id).emit("roomUpdated", toPublicRoom(room));
     callback?.(result);
   });

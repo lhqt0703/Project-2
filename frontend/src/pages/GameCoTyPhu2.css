@@ -166,6 +166,9 @@
   filter: brightness(1.12) drop-shadow(0 0 10px rgba(255, 176, 82, 0.9));
 }
 
+.ctp2-tile.is-card-tile img { filter: drop-shadow(0 0 8px #ad87eb); }
+.ctp2-tile.is-card-tile span { color: #e5d5ff; }
+
 .ctp2-tile.is-organizer-tile img {
   filter: drop-shadow(0 0 8px rgba(249, 115, 22, 0.75));
 }
@@ -295,3 +298,14 @@
     width: min(24vw, 270px);
   }
 }
+
+.ctp2-tile.is-auction-dark {
+  filter: brightness(0.5);
+  transition: filter 0.25s ease, opacity 0.25s ease;
+}
+
+.ctp2-tile.is-auction-faded {
+  opacity: 0.5;
+  transition: opacity 0.25s ease;
+}
+

@@ -59,7 +59,7 @@ const StickersIcon = () => {
       fill="currentColor"
       style={{ overflow: "visible" }}
     >
-      <path d="m20,0H4C1.794,0,0,1.794,0,4v12c0,2.206,1.794,4,4,4h2.923l3.749,3.157c.382.339.861.507,1.337.507.468,0,.931-.163,1.292-.484l3.848-3.18h2.852c2.206,0,4-1.794,4-4V4c0-2.206-1.794-4-4-4ZM7,12c-.828,0-1.5-.672-1.5-1.5s.672-1.5,1.5-1.5,1.5.672,1.5,1.5-.672,1.5-1.5,1.5Zm5,0c-.828,0-1.5-.672-1.5-1.5s.672-1.5,1.5-1.5,1.5.672,1.5,1.5-.672,1.5-1.5,1.5Zm5,0c-.828,0-1.5-.672-1.5-1.5s.672-1.5,1.5-1.5,1.5.672,1.5,1.5-.672,1.5-1.5,1.5Z"/>
+      <path d="m20,0H4C1.794,0,0,1.794,0,4v12c0,2.206,1.794,4,4,4h2.923l3.749,3.157c.382.339.861.507,1.337.507.468,0,.931-.163,1.292-.484l3.848-3.18h2.852c2.206,0,4-1.794,4-4V4c0-2.206-1.794-4-4-4ZM7,12c-.828,0-1.5-.672-1.5-1.5s.672-1.5,1.5-1.5,1.5.672,1.5,1.5-.672,1.5-1.5,1.5Zm5,0c-.828,0-1.5-.672-1.5-1.5s.672-1.5,1.5-1.5,1.5.672,1.5,1.5-.672,1.5-1.5,1.5Zm5,0c-.828,0-1.5-.672-1.5-1.5s.672-1.5,1.5-1.5,1.5.672,1.5,1.5-.672,1.5-1.5,1.5Z" />
     </svg>
   );
 };
@@ -144,11 +144,11 @@ export const GameRoleStatusBar: React.FC<GameRoleStatusBarProps> = ({
           }
         }
       `}</style>
-      <h2 style={{ 
-        display: "flex", 
-        alignItems: "center", 
-        gap: "8px", 
-        flexWrap: "wrap", 
+      <h2 style={{
+        display: "flex",
+        alignItems: "center",
+        gap: "8px",
+        flexWrap: "wrap",
         justifyContent: "space-between",
         minHeight: "40px",
         height: "40px",
@@ -183,12 +183,12 @@ export const GameRoleStatusBar: React.FC<GameRoleStatusBarProps> = ({
                 sequential
                 revealDirection={cardFlippedToFront ? "start" : "end"}
                 animateOn="view"
-                style={{ whiteSpace: "nowrap"}}
+                style={{ whiteSpace: "nowrap" }}
               />
             </span>
           </div>
         </div>
-        
+
         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
           <div style={{
             overflow: "hidden",
@@ -286,7 +286,7 @@ export const GameRoleStatusBar: React.FC<GameRoleStatusBarProps> = ({
             </div>
           </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          <div className="dsvt" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
             {/* Nút Danh sách vai trò */}
             <div style={{
               transition: "max-width 0.4s ease, opacity 0.4s ease, transform 0.4s ease",
@@ -402,8 +402,8 @@ export const GameRoleStatusBar: React.FC<GameRoleStatusBarProps> = ({
                       color: isEyeOpen ? "#34d399" : "#f87171",
                       transition: "all 0.2s ease",
                       padding: 0,
-                      boxShadow: isEyeOpen 
-                        ? "0 0 8px rgba(52, 211, 153, 0.2)" 
+                      boxShadow: isEyeOpen
+                        ? "0 0 8px rgba(52, 211, 153, 0.2)"
                         : "0 0 8px rgba(248, 113, 113, 0.2)",
                     }}
                     onMouseEnter={(e) => {
@@ -433,7 +433,7 @@ export const GameRoleStatusBar: React.FC<GameRoleStatusBarProps> = ({
       <StickerSelectorModal
         isOpen={isStickersOpen}
         onClose={() => setIsStickersOpen(false)}
-        onSelectSticker={onSelectSticker || (() => {})}
+        onSelectSticker={onSelectSticker || (() => { })}
         onSendPlayerMessage={onSendPlayerMessage}
         isWolf={isWolf}
         isLover={isLover}

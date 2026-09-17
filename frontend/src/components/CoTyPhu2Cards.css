@@ -1,0 +1,101 @@
+.ctp2-history-toggle {
+  position: fixed;
+  top: max(16px, env(safe-area-inset-top));
+  right: 16px;
+  z-index: 300;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  padding: 10px;
+  border: 1px solid var(--glass-border);
+  border-radius: 50%;
+  background: var(--glass-bg-strong);
+  backdrop-filter: var(--glass-blur);
+  cursor: pointer;
+}
+.ctp2-history-toggle img { width: 100%; height: 100%; filter: invert(1); }
+.ctp2-history-toggle:hover { background: var(--glass-bg); }
+.ctp2-card-dialog {
+  width: min(440px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  box-sizing: border-box;
+  overflow: auto;
+  padding: 20px;
+  border: 1px solid var(--glass-border);
+  border-radius: 20px;
+  color: #fff0cf;
+  background: var(--glass-bg-strong);
+  backdrop-filter: var(--glass-blur);
+}
+.ctp2-card-dialog::backdrop { background: var(--glass-bg-strong); }
+.ctp2-card-dialog h2 { font-size: 18px; margin: 0 0 12px; }
+.ctp2-card-dialog form { display: grid; gap: 12px; }
+.ctp2-card-dialog input {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 14px;
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  background: var(--glass-bg);
+  color: inherit;
+  font-size: 20px;
+}
+.ctp2-card-dialog figure { margin: 0; text-align: center; }
+.ctp2-card-preview { display: block; max-width: 100%; max-height: 48dvh; margin: 0 auto 8px; object-fit: contain; }
+.ctp2-card-dialog button {
+  padding: 9px 14px;
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  background: var(--glass-bg);
+  color: inherit;
+  cursor: pointer;
+}
+.ctp2-card-dialog button:disabled { opacity: .45; cursor: default; }
+.ctp2-card-actions { display: flex; gap: 10px; }
+.ctp2-card-actions button { flex: 1; }
+.ctp2-card-actions button[type="submit"] { color: #ffb052; }
+.ctp2-history-dialog { width: min(560px, calc(100vw - 24px)); }
+.ctp2-history-dialog header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ctp2-history-list { list-style: none; padding: 0; margin: 12px 0 0; }
+.ctp2-history-list li { display: grid; gap: 4px; padding: 12px 0; border-top: 1px solid var(--glass-border); }
+.ctp2-history-list time { font-size: 11px; opacity: .6; }
+.ctp2-history-list .ctp2-card-link { padding: 0; border: 0; background: transparent; color: #ffb052; text-decoration: underline; }
+.ctp2-card-hand {
+  --ctp2-hand-width: clamp(80px, 16vw, 132px);
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 250;
+  padding: 56px 16px 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.ctp2-card-row { display: flex; justify-content: center; padding-right: var(--ctp2-hand-width); }
+.ctp2-card-slot { position: relative; flex: 0 1 calc(var(--ctp2-hand-width) + 12px); min-width: 0; }
+.ctp2-card-slot:last-child { flex: 0 0 0; }
+.ctp2-hand-card {
+  display: block;
+  width: var(--ctp2-hand-width);
+  max-width: none;
+  padding: 0;
+  border: 0;
+  border-radius: 8px 8px 0 0;
+  background: transparent;
+  transform: translateY(50%);
+  transition: transform 240ms ease;
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: none;
+}
+.ctp2-hand-card.is-raised { transform: translateY(0); }
+.ctp2-use-card { position: absolute; bottom: calc(100% + 8px); left: 0; width: var(--ctp2-hand-width); min-height: 44px; pointer-events: auto; background: var(--glass-bg-strong); border: 1px solid var(--glass-border); backdrop-filter: var(--glass-blur); color: #ffb052; cursor: pointer; }
+.ctp2-card-drop-zone { position: fixed; inset: 20% 25% 30%; z-index: 240; pointer-events: none; display: grid; place-items: center; border: 2px dashed #ffb052; border-radius: 24px; background: var(--glass-bg); color: #ffb052; }
+.ctp2-card-drop-zone.is-over { background: var(--glass-bg-strong); border-style: solid; }
+.ctp2-card-notice { position: fixed; top: 80px; left: 50%; transform: translateX(-50%); z-index: 400; width: min(420px, 90vw); padding: 12px; border-radius: 12px; background: var(--glass-bg-strong); backdrop-filter: var(--glass-blur); border: 1px solid var(--glass-border); }
+.ctp2-card-notice button { margin-left: 8px; }
+.ctp2-hand-card img { display: block; width: 100%; height: auto; border-radius: inherit; }
+.ctp2-card-full { width: fit-content; padding: 0; overflow: hidden; background: transparent; }
+.ctp2-card-full img { display: block; max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); object-fit: contain; }
+.ctp2-card-full .ctp2-card-full-close { position: absolute; top: 8px; right: 8px; background: var(--glass-bg-strong); font-size: 24px; }
+@media (prefers-reduced-motion: reduce) { .ctp2-hand-card { transition: none; } }

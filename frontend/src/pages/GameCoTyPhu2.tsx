@@ -1,14 +1,21 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { gsap } from "gsap";
+import { flushSync } from "react-dom";
 import { Draggable } from "gsap/Draggable";
 import { useRoomContext } from "../context/RoomContext";
 import boardMap from "../assets/CTP/bảnđồ.avif";
 import tileImage from "../assets/CTP/ô 1.avif";
 import "./GameCoTyPhu2.css";
 import CoTyPhu2LandPanel from "../components/CoTyPhu2LandPanel";
+import CoTyPhu2Cards, { CoTyPhu2CardDraw } from "../components/CoTyPhu2Cards";
+import { clientId } from "../socket";
+import { emitSocketAction } from "../socket";
+import ConfirmModal from "../components/ConfirmModal";
 import {
   CO_TY_PHU_2_TILE_COUNT, CO_TY_PHU_2_START_PRICE,
   CO_TY_PHU_2_ORGANIZER_TILE, CO_TY_PHU_2_ORGANIZER_BONUSES,
+  CO_TY_PHU_2_CARD_TILES,
+  getCoTyPhu2PurchasePrice,
 } from "../../../backend/src/shared/coTyPhu2";
 
 const TILE_COUNT = CO_TY_PHU_2_TILE_COUNT;
@@ -52,10 +59,20 @@ export default function GameCoTyPhu2() {
   const tileRefs = useRef<Array<HTMLDivElement | null>>([]);
   const dragRef = useRef({ pointerId: -1, startX: 0, startScrollLeft: 0, moved: false });
   const [selectedTile, setSelectedTile] = useState<number | null>(null);
+  const [debtPrompt, setDebtPrompt] = useState<{ tile: number; owner: string } | null>(null);
+  const [quitConfirm, setQuitConfirm] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [minimapWindow, setMinimapWindow] = useState<MinimapWindow>({ left: 0, width: 100 });
   const [layoutNotice, setLayoutNotice] = useState("");
   const isLayoutEditMode = room?.id === "mock-ctp2";
+
+  // Khi có phiên đấu giá chọn ô, tự động mở bảng thông tin ô đó cho tất cả người chơi trong phòng
+  useEffect(() => {
+    const auction = room?.coTyPhu2State?.auction;
+    if (auction && auction.tile !== null && auction.status !== "finished") {
+      setSelectedTile(auction.tile);
+    }
+  }, [room?.coTyPhu2State?.auction?.tile, room?.coTyPhu2State?.auction?.status]);
 
   const syncMinimap = useCallback(() => {
     const viewport = viewportRef.current;
@@ -178,7 +195,9 @@ export default function GameCoTyPhu2() {
       dragRef.current.moved = false;
       return;
     }
-    setSelectedTile(tileNumber);
+    // Giữ focus trong thao tác chạm để bàn phím điện thoại được phép mở.
+    if (CO_TY_PHU_2_CARD_TILES.includes(tileNumber)) flushSync(() => setSelectedTile(tileNumber));
+    else setSelectedTile(tileNumber);
     const viewport = viewportRef.current;
     if (!viewport) return;
     const viewportBounds = viewport.getBoundingClientRect();
@@ -236,8 +255,20 @@ export default function GameCoTyPhu2() {
             const tileNumber = index + 1;
             const position = getTileGridPosition(tileNumber);
             const land = room.coTyPhu2State?.lands.find(({ tile }) => tile === tileNumber);
-            const occupants = room.players.filter(({ id }) => room.coTyPhu2State?.positions[id] === tileNumber);
+            const auction = room.coTyPhu2State?.auction;
+
+            let auctionTileClass = "";
+            if (auction && auction.status !== "finished") {
+              if (land?.ownerId !== auction.sellerId) {
+                auctionTileClass = " is-auction-dark";
+              } else if (auction.tile !== null && auction.tile !== tileNumber) {
+                auctionTileClass = " is-auction-faded";
+              }
+            }
+
+            const occupants = room.players.filter(({ id }) => !room.coTyPhu2State?.bankruptPlayerIds?.includes(id) && room.coTyPhu2State?.positions[id] === tileNumber);
             const isOrganizerTile = tileNumber === CO_TY_PHU_2_ORGANIZER_TILE;
+            const isCardTile = CO_TY_PHU_2_CARD_TILES.includes(tileNumber);
             const isOrganizerLand = Boolean(land?.ownerId && land.ownerId === room.coTyPhu2State?.organizerId);
             const organizerBonusPercent = (room.coTyPhu2State?.organizerTier && room.coTyPhu2State.organizerTier > 0)
               ? (CO_TY_PHU_2_ORGANIZER_BONUSES[room.coTyPhu2State.organizerTier] ?? 0) * 100
@@ -250,7 +281,7 @@ export default function GameCoTyPhu2() {
               <div
                 key={tileNumber}
                 ref={(element) => { tileRefs.current[index] = element; }}
-                className={`ctp2-tile${selectedTile === tileNumber ? " is-selected" : ""}${isOrganizerTile ? " is-organizer-tile" : ""}${isOrganizerLand ? " is-organizer-land" : ""}`}
+                className={`ctp2-tile${selectedTile === tileNumber ? " is-selected" : ""}${isCardTile ? " is-card-tile" : ""}${isOrganizerTile ? " is-organizer-tile" : ""}${isOrganizerLand ? " is-organizer-land" : ""}${auctionTileClass}`}
                 style={{
                   left: `calc(50% + var(--ctp2-tile-step-x) * ${position.x})`,
                   top: `calc(50% + var(--ctp2-tile-step-y) * ${position.y})`,
@@ -264,18 +295,36 @@ export default function GameCoTyPhu2() {
                     ? "↑ Cấp"
                     : isOrganizerTile
                       ? (organizer ? `Tổ chức · ${organizer.name}` : "Tổ chức (+50%)")
+                      : isCardTile ? "Bốc thẻ"
                       : land?.ownerId
                         ? `C${land.level}${isOrganizerLand && organizerBonusPercent ? ` (+${organizerBonusPercent}%)` : ""} · ${room.players.find(({ id }) => id === land.ownerId)?.name ?? "Chủ đất"}`
-                        : `${CO_TY_PHU_2_START_PRICE} tỷ`}
+                        : `${(land ? getCoTyPhu2PurchasePrice(land) : CO_TY_PHU_2_START_PRICE).toLocaleString("vi-VN")} tỷ`}
                   {occupants.length > 0 && <b>{occupants.map(({ name }) => name).join(", ")}</b>}
+                  {land?.allIn && <b className="ctp2-all-in-badge">Tất tay +1000% · {land.allIn.remainingTurns} lượt</b>}
                 </small>
                 <button
                   className="ctp2-tile-hitbox"
                   aria-label={isOrganizerTile
                     ? `Chọn ô 37: Nhận quyền tổ chức${organizer ? `, hiện do ${organizer.name} nắm (+${organizerBonusPercent}%)` : ""}${occupants.length ? `, ${occupants.map(({ name }) => name).join(", ")}` : ""}`
-                    : `Chọn ô ${tileNumber}${land?.ownerId ? `, cấp ${land.level}, giá trị ${land.value} tỷ` : ""}${occupants.length ? `, ${occupants.map(({ name }) => name).join(", ")}` : ""}`}
+                    : `Chọn ô ${tileNumber}${isCardTile ? ": Bốc thẻ" : ""}${land?.ownerId ? `, cấp ${land.level}, giá trị ${land.value} tỷ` : ""}${occupants.length ? `, ${occupants.map(({ name }) => name).join(", ")}` : ""}`}
                   aria-pressed={selectedTile === tileNumber}
-                  onClick={(event) => selectTile(tileNumber, event.currentTarget)}
+                  onClick={(event) => {
+                    if (auction && auction.status !== "finished") {
+                      if (auction.sellerId === clientId && land?.ownerId === clientId) {
+                        void emitSocketAction("coTyPhu2Auction", {
+                          roomId: room.id,
+                          auctionId: auction.id,
+                          action: "configure",
+                          tile: tileNumber,
+                          discount: auction.discount || 15,
+                          mode: auction.mode || "free",
+                        });
+                        selectTile(tileNumber, event.currentTarget);
+                      }
+                      return;
+                    }
+                    selectTile(tileNumber, event.currentTarget);
+                  }}
                 />
               </div>
             );
@@ -294,7 +343,55 @@ export default function GameCoTyPhu2() {
           <span>CỜ TỶ PHÚ 2.0 · PHÒNG {room.id}</span>
         )}
       </section>
-      {selectedTile !== null && <CoTyPhu2LandPanel key={selectedTile} roomId={room.id} state={room.coTyPhu2State} players={room.players} selectedTile={selectedTile} onClose={() => setSelectedTile(null)} />}
+      <CoTyPhu2Cards key={room.id} roomId={room.id} receipts={room.coTyPhu2State?.cardReceipts} transactions={room.coTyPhu2State?.transactions} />
+      <ConfirmModal
+        open={!!debtPrompt && !quitConfirm}
+        title="Thiếu tiền mặt"
+        message="Lượng tiền hiện tại bạn còn không đủ để thực hiện giao dịch này. Theo quan sát, bạn nên bắt đầu phiên đấu giá bán một hoặc một số những ô đất bạn đang có hoặc bạn vẫn có thể ngừng cuộc chơi ngay bây giờ"
+        confirmText="Xem các ô đất"
+        cancelText="Ngừng cuộc chơi"
+        onConfirm={() => {
+          const prompt = debtPrompt;
+          setDebtPrompt(null);
+          if (prompt) {
+            void emitSocketAction("coTyPhu2Auction", { roomId: room.id, action: "start", tile: prompt.tile });
+          }
+        }}
+        onCancel={() => setQuitConfirm(true)}
+      />
+      <ConfirmModal
+        open={quitConfirm && !!debtPrompt}
+        title="Ngừng cuộc chơi?"
+        message={`Bạn chắc chứ? Sau khi bạn ngừng cuộc chơi thì toàn bộ ô đất đang thuộc quyền sở hữu của bạn sẽ trở nên vô chủ và toàn bộ số tiền còn lại bạn đang có sẽ được chuyển thanh toán sang cho ${debtPrompt?.owner ?? "chủ đất"}`}
+        confirmText="Ngừng cuộc chơi"
+        cancelText="Quay lại"
+        onConfirm={() => {
+          const prompt = debtPrompt;
+          setDebtPrompt(null);
+          setQuitConfirm(false);
+          if (prompt) {
+            void emitSocketAction("coTyPhu2Auction", { roomId: room.id, action: "quit", tile: prompt.tile });
+          }
+        }}
+        onCancel={() => setQuitConfirm(false)}
+      />
+      {selectedTile !== null && (CO_TY_PHU_2_CARD_TILES.includes(selectedTile)
+        ? <CoTyPhu2CardDraw key={selectedTile} roomId={room.id} tile={selectedTile}
+            canReceive={room.phase === "playing" && !room.gameOver && !room.coTyPhu2State?.bankruptPlayerIds?.includes(clientId) && room.players.some(({ id }) => id === clientId)
+              && room.coTyPhu2State?.positions[clientId] !== undefined && room.coTyPhu2State.positions[clientId] !== selectedTile}
+            onClose={() => setSelectedTile(null)} />
+        : <CoTyPhu2LandPanel
+            key={selectedTile}
+            roomId={room.id}
+            state={room.coTyPhu2State}
+            players={room.players}
+            selectedTile={selectedTile}
+            onClose={() => setSelectedTile(null)}
+            onSelectTile={(tile) => setSelectedTile(tile)}
+            onInsufficientCash={(debtTile, owner) => setDebtPrompt({ tile: debtTile, owner })}
+          />)}
     </main>
+
   );
 }
+

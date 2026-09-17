@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buyCoTyPhu2Land, claimCoTyPhu2Organizer, moveCoTyPhu2Player, startCoTyPhu2Round, upgradeCoTyPhu2Land } from "../coTyPhu2.js";
+import { buyCoTyPhu2Land, claimCoTyPhu2Organizer, receiveCoTyPhu2Card, moveCoTyPhu2Player, startCoTyPhu2Round, upgradeCoTyPhu2Land, useCoTyPhu2Card, payCoTyPhu2Rent } from "../coTyPhu2.js";
 import { CO_TY_PHU_2_LEVEL_VALUES } from "../shared/coTyPhu2.js";
 import type { Room } from "../serverTypes.js";
 
@@ -10,18 +10,218 @@ function setup() {
   return { room, state: room.coTyPhu2State! };
 }
 
-test("46 ô đất giá 100, ô 1 và ô 37 đặc biệt không thể mua; mua đất giữ cấp 0 giá trị 100", () => {
+test("phá sản chuyển tiền còn lại, giải phóng đất giữ cấp và hiệu ứng vĩnh viễn, xóa Tất tay", () => {
   const { room, state } = setup();
-  assert.equal(state.lands.length, 46);
-  assert.ok(state.lands.every(land => land.tile !== 1 && land.tile !== 37 && land.level === 0 && land.value === 100));
+  const own = state.lands.find(land => land.tile === 10)!;
+  const target = state.lands.find(land => land.tile === 20)!;
+  own.ownerId = "a"; own.level = 3; own.value = 100;
+  own.permanentBonusRate = 1;
+  own.allIn = { playerId: "a", remainingTurns: 3, otherPlayerActed: false };
+  target.ownerId = "b"; target.level = 4; target.value = 10_000;
+  state.balances.a = 100;
+  state.positions.a = 48;
+  assert.equal(payCoTyPhu2Rent(room, "a", 20).ok, true);
+  assert.equal(state.balances.a, 0);
+  assert.equal(state.balances.b, 10_100);
+  assert.deepEqual(state.bankruptPlayerIds, ["a"]);
+  assert.equal(own.ownerId, null);
+  assert.equal(own.level, 3);
+  assert.equal(own.allIn, undefined);
+  assert.equal(own.permanentBonusRate, 1);
+  assert.equal(state.transactions?.[0]?.amount, 100);
+  assert.equal(state.transactions?.[0]?.bankrupt, true);
+  const before = structuredClone(state);
+  assert.equal(payCoTyPhu2Rent(room, "a", 20).ok, false);
+  assert.equal(buyCoTyPhu2Land(room, "a", 2).ok, false);
+  assert.equal(receiveCoTyPhu2Card(room, "a", 5, 13).ok, false);
+  assert.equal(claimCoTyPhu2Organizer(room, "a").ok, false);
+  assert.deepEqual(state, before);
+  state.balances.c = 7399;
+  assert.equal(buyCoTyPhu2Land(room, "c", 10).ok, false);
+  state.balances.c = 7400;
+  assert.equal(buyCoTyPhu2Land(room, "c", 10).ok, true);
+  assert.equal(state.balances.c, 0);
+  assert.equal(own.level, 3);
+  assert.equal(own.ownerId, "c");
+  startCoTyPhu2Round(room);
+  assert.deepEqual(room.coTyPhu2State?.bankruptPlayerIds, []);
+});
+
+test("thiếu tiền mặt nhưng tổng tài sản đủ hoặc bằng khoản nợ không phá sản", () => {
+  const { room, state } = setup();
+  const target = state.lands.find(land => land.tile === 20)!;
+  target.ownerId = "b"; target.level = 1; target.value = 600;
+  state.lands[0]!.ownerId = "a";
+  state.lands[0]!.value = 500;
+  state.balances.a = 100;
+  const before = structuredClone(state);
+  assert.equal(payCoTyPhu2Rent(room, "a", 20).ok, false);
+  assert.deepEqual(state, before);
+});
+
+test("đất vô chủ cấp 3 mua giá 3700, giữ cấp; phá sản tiền 0 vẫn ghi nhận", () => {
+  const { room, state } = setup();
+  const land = state.lands[0]!;
+  land.level = 3;
+  state.balances.b = 3700;
+  assert.equal(buyCoTyPhu2Land(room, "b", land.tile).ok, true);
+  assert.equal(state.balances.b, 0);
+  assert.equal(land.level, 3);
+  state.balances.a = 0;
+  assert.equal(payCoTyPhu2Rent(room, "a", land.tile).ok, true);
+  assert.equal(state.transactions?.[0]?.amount, 0);
+  assert.ok(state.bankruptPlayerIds?.includes("a"));
+});
+
+test("Tất tay: 3 → 2 → 1 → 0, hành động liên tiếp không trừ lượt, giữ chủ và phá thành phố", () => {
+  const { room, state } = setup();
+  receiveCoTyPhu2Card(room, "a", 5, 13);
+  buyCoTyPhu2Land(room, "a", 10);
+  const land = state.lands.find(land => land.tile === 10)!;
+  land.level = 2;
+  const card = state.cardReceipts![0]!;
+  assert.equal(useCoTyPhu2Card(room, "a", card.id).ok, true);
+  assert.equal(land.value, 17_600);
+  assert.equal(land.allIn?.remainingTurns, 3);
+  assert.equal(card.usedTile, 10);
+  assert.ok(card.usedAt);
+  buyCoTyPhu2Land(room, "b", 18);
+  buyCoTyPhu2Land(room, "c", 20);
+  assert.equal(payCoTyPhu2Rent(room, "a", 18).ok, true);
+  assert.equal(land.allIn?.remainingTurns, 2);
+  buyCoTyPhu2Land(room, "a", 25);
+  assert.equal(land.allIn?.remainingTurns, 2);
+  receiveCoTyPhu2Card(room, "b", 28, 1);
+  buyCoTyPhu2Land(room, "c", 30);
+  receiveCoTyPhu2Card(room, "a", 28, 2);
+  assert.equal(land.allIn?.remainingTurns, 1);
+  payCoTyPhu2Rent(room, "b", 30);
+  claimCoTyPhu2Organizer(room, "c");
+  buyCoTyPhu2Land(room, "c", 40);
+  payCoTyPhu2Rent(room, "a", 30);
+  assert.equal(land.allIn, undefined);
+  assert.equal(land.level, 0);
+  assert.equal(land.ownerId, "a");
+  assert.equal(land.value, 100);
+});
+
+test("Tất tay: chặn sai chủ thẻ/đất, dùng lại, dùng chồng, ván kết thúc; không mutate khi từ chối", () => {
+  const { room, state } = setup();
+  receiveCoTyPhu2Card(room, "a", 5, 13);
+  const card = state.cardReceipts![0]!;
+  let before = structuredClone(state);
+  assert.equal(useCoTyPhu2Card(room, "a", card.id).ok, false);
+  assert.equal(useCoTyPhu2Card(room, "b", card.id).ok, false);
+  assert.equal(useCoTyPhu2Card(room, "outsider", card.id).ok, false);
+  assert.deepEqual(state, before);
+  buyCoTyPhu2Land(room, "b", 10);
+  state.positions.a = 10;
+  before = structuredClone(state);
+  assert.equal(useCoTyPhu2Card(room, "a", card.id).ok, false);
+  assert.deepEqual(state, before);
+  buyCoTyPhu2Land(room, "a", 12);
+  assert.equal(useCoTyPhu2Card(room, "a", card.id).ok, true);
+  const second = { ...card, id: "second" };
+  delete second.usedAt;
+  delete second.usedTile;
+  state.cardReceipts!.push(second);
+  before = structuredClone(state);
+  assert.equal(useCoTyPhu2Card(room, "a", card.id).ok, false);
+  assert.equal(useCoTyPhu2Card(room, "a", "second").ok, false);
+  assert.equal(buyCoTyPhu2Land(room, "b", 12).ok, false);
+  assert.deepEqual(state, before);
+  buyCoTyPhu2Land(room, "a", 13);
+  assert.equal(state.lands.find(land => land.tile === 12)?.allIn?.remainingTurns, 3);
+  room.gameOver = true;
+  before = structuredClone(state);
+  assert.equal(useCoTyPhu2Card(room, "a", "second").ok, false);
+  assert.deepEqual(state, before);
+});
+
+test("Tất tay hết hạn khi qua ô 1 vẫn về cấp 0; quyền tổ chức còn được áp dụng", () => {
+  const { room, state } = setup();
+  receiveCoTyPhu2Card(room, "a", 5, 13);
+  buyCoTyPhu2Land(room, "a", 10);
+  const land = state.lands.find(land => land.tile === 10)!;
+  state.organizerId = "a";
+  state.organizerTier = 1;
+  useCoTyPhu2Card(room, "a", state.cardReceipts![0]!.id);
+  assert.equal(land.value, 1650);
+  land.allIn!.remainingTurns = 1;
+  state.positions.a = 48;
+  buyCoTyPhu2Land(room, "b", 18);
+  receiveCoTyPhu2Card(room, "a", 5, 1);
+  assert.equal(land.level, 0);
+  assert.equal(land.allIn, undefined);
+  assert.equal(land.value, 150);
+});
+
+test("42 ô đất giá 100, sáu ô đặc biệt không thể mua; mua đất giữ cấp 0 giá trị 100", () => {
+  const { room, state } = setup();
+  assert.equal(state.lands.length, 42);
+  assert.ok(state.lands.every(land => ![1, 5, 19, 28, 37, 41].includes(land.tile) && land.level === 0 && land.value === 100));
   assert.equal(buyCoTyPhu2Land(room, "a", 1).ok, false);
   assert.equal(buyCoTyPhu2Land(room, "a", 37).ok, false);
+  for (const tile of [5, 19, 28, 41]) assert.equal(buyCoTyPhu2Land(room, "a", tile).ok, false);
   assert.deepEqual(buyCoTyPhu2Land(room, "a", 2), { ok: true });
   assert.equal(state.positions.a, 2);
   assert.deepEqual(state.lands[0], { tile: 2, ownerId: "a", level: 0, value: 100 });
   assert.equal(state.balances.a, 9_900);
   assert.equal(buyCoTyPhu2Land(room, "a", 2).ok, false);
   assert.equal(state.balances.a, 9_900);
+});
+
+test("bốc thẻ tại cả bốn ô: lưu đúng người, mã, tên, thứ tự; chặn xác nhận lặp tại chỗ", () => {
+  const { room, state } = setup();
+  for (const [tile, code] of [[5, 1], [19, 2], [28, 88], [41, 1]]) {
+    assert.equal(receiveCoTyPhu2Card(room, "a", tile, code).ok, true);
+    assert.equal(state.positions.a, tile);
+    assert.equal(receiveCoTyPhu2Card(room, "a", tile, code).ok, false);
+  }
+  assert.deepEqual(state.cardReceipts?.map(({ code }) => code), [1, 2, 88, 1]);
+  assert.deepEqual(state.cardReceipts?.map(({ cardName }) => cardName), ["Tức nước vỡ bờ", "Thời tới,", "Nhà tù thẳng tiến", "Tức nước vỡ bờ"]);
+  assert.ok(state.cardReceipts?.every(receipt => receipt.playerId === "a" && receipt.playerName === "A" && receipt.receivedAt > 0));
+  assert.equal(new Set(state.cardReceipts?.map(({ id }) => id)).size, 4);
+  assert.equal(state.balances.a, 10_000);
+  assert.equal(receiveCoTyPhu2Card(room, "b", 5, 2).ok, true);
+  assert.equal(state.cardReceipts?.[4]?.playerId, "b");
+  room.players[0]!.name = "Đổi tên";
+  assert.equal(state.cardReceipts?.[0]?.playerName, "A");
+  startCoTyPhu2Round(room);
+  assert.deepEqual(room.coTyPhu2State?.cardReceipts, []);
+});
+
+test("bốc thẻ sai không đổi state; chặn người ngoài, sai chế độ và ván đã kết thúc", () => {
+  const { room, state } = setup();
+  const before = structuredClone(state);
+  for (const code of [0, 99, -1, 1.5, "01", "1", null, undefined, NaN, Infinity]) {
+    assert.equal(receiveCoTyPhu2Card(room, "a", 5, code).ok, false);
+  }
+  for (const tile of [1, 2, 37, "5", null, 5.5]) assert.equal(receiveCoTyPhu2Card(room, "a", tile, 1).ok, false);
+  assert.equal(receiveCoTyPhu2Card(room, "outsider", 5, 1).ok, false);
+  room.gameOver = true;
+  assert.equal(receiveCoTyPhu2Card(room, "a", 5, 1).ok, false);
+  room.gameOver = false;
+  room.phase = "lobby";
+  assert.equal(receiveCoTyPhu2Card(room, "a", 5, 1).ok, false);
+  room.phase = "playing";
+  room.gameMode = "co_ty_phu";
+  assert.equal(receiveCoTyPhu2Card(room, "a", 5, 1).ok, false);
+  assert.deepEqual(state, before);
+});
+
+test("đến ô bốc thẻ qua ô 1 nâng đất của đúng người, có thể nhận cùng mã ở vòng tiếp", () => {
+  const { room, state } = setup();
+  buyCoTyPhu2Land(room, "a", 47);
+  buyCoTyPhu2Land(room, "b", 3);
+  assert.equal(receiveCoTyPhu2Card(room, "a", 5, 88).ok, true);
+  assert.equal(state.lands.find(({ tile }) => tile === 47)?.level, 1);
+  assert.equal(state.lands.find(({ tile }) => tile === 3)?.level, 0);
+  assert.equal(state.positions.a, 5);
+  receiveCoTyPhu2Card(room, "a", 41, 1);
+  receiveCoTyPhu2Card(room, "a", 5, 88);
+  assert.equal(state.lands.find(({ tile }) => tile === 47)?.level, 2);
+  assert.equal(state.cardReceipts?.length, 3);
 });
 
 test("chạm hoặc vượt ô 1 nâng tất cả đất của đúng chủ; rời ô 1 không nâng lại", () => {
@@ -218,10 +418,10 @@ test("ô 37 nhận quyền tổ chức: tăng giá 50% -> 100% -> 200% -> 400%, 
   // Đất của B (cấp 0, gốc 100) được buff mốc 3 (+200% = x3.0): 100 * 3 = 300
   assert.equal(landB.value, 300);
 
-  // 4. B di chuyển sang ô 5 (từ 37 đến 5 đi qua ô 1 nên ô 4 của B tăng lên cấp 1)
-  buyCoTyPhu2Land(room, "b", 5);
-  assert.equal(state.positions.b, 5);
-  const landB5 = state.lands.find(({ tile }) => tile === 5)!;
+  // 4. B di chuyển sang ô 7 (từ 37 đến 7 đi qua ô 1 nên ô 4 của B tăng lên cấp 1)
+  buyCoTyPhu2Land(room, "b", 7);
+  assert.equal(state.positions.b, 7);
+  const landB7 = state.lands.find(({ tile }) => tile === 7)!;
   const claim4 = claimCoTyPhu2Organizer(room, "b");
   assert.equal(claim4.ok, true);
   assert.equal(state.positions.b, 37);
@@ -230,7 +430,7 @@ test("ô 37 nhận quyền tổ chức: tăng giá 50% -> 100% -> 200% -> 400%, 
   // Ô 4 của B đã lên cấp 1 (gốc 600), hưởng mốc 4 (+400% = x5.0): 600 * 5 = 3000
   assert.equal(landB.value, 3000);
   // Ô 5 của B mới mua sau khi qua ô 1 là cấp 0 (gốc 100), hưởng mốc 4: 100 * 5 = 500
-  assert.equal(landB5.value, 500);
+  assert.equal(landB7.value, 500);
 
   // 5. Người chơi C mua đất ô 6, sau đó nhận quyền tổ chức lần 5
   buyCoTyPhu2Land(room, "c", 6);
@@ -241,10 +441,9 @@ test("ô 37 nhận quyền tổ chức: tăng giá 50% -> 100% -> 200% -> 400%, 
   assert.equal(state.organizerId, "c");
   // Mốc tối đa vẫn là 4 (+400%)
   assert.equal(state.organizerTier, 4);
-  // Đất của B mất buff về gốc: ô 4 cấp 1 về 600, ô 5 cấp 0 về 100
+  // Đất của B mất buff về gốc: ô 4 cấp 1 về 600, ô 7 cấp 0 về 100
   assert.equal(landB.value, 600);
-  assert.equal(landB5.value, 100);
+  assert.equal(landB7.value, 100);
   // Đất của C được buff mốc 4 (+400%): 100 * 5 = 500
   assert.equal(landC.value, 500);
 });
-

@@ -70,3 +70,173 @@
   font-weight: 700;
   font-style: normal;
 }
+
+/* Phần đấu giá tích hợp trong bảng thông tin ô đất */
+.ctp2-auction-box {
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid rgba(255, 176, 82, 0.35);
+  border-radius: 10px;
+  background: rgba(255, 176, 82, 0.08);
+  box-shadow: 0 0 16px rgba(255, 176, 82, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ctp2-auction-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--ctp2-amber);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.ctp2-auction-debt-info {
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ctp2-auction-debt-info strong.is-missing {
+  color: #f87171;
+  font-size: 13.5px;
+}
+.ctp2-auction-debt-info strong.is-sufficient {
+  color: #4ade80;
+  font-size: 13.5px;
+}
+.ctp2-auction-debt-info small {
+  font-size: 10px;
+  color: rgba(255, 240, 207, 0.7);
+}
+.ctp2-auction-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11.5px;
+}
+
+.ctp2-discount-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.ctp2-discount-btn {
+  padding: 4px 8px !important;
+  font-size: 11px !important;
+  border-radius: 6px !important;
+  border: 1px solid var(--glass-border) !important;
+  background: var(--glass-bg) !important;
+  color: var(--ctp2-cream) !important;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+.ctp2-discount-btn:hover:not(:disabled) {
+  border-color: var(--ctp2-amber) !important;
+  background: rgba(255, 176, 82, 0.2) !important;
+}
+.ctp2-discount-btn.is-active {
+  background: var(--ctp2-amber) !important;
+  color: #1a0f02 !important;
+  font-weight: 700 !important;
+  border-color: #ffd899 !important;
+}
+.ctp2-discount-custom {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 11px;
+  color: var(--ctp2-cream);
+}
+.ctp2-discount-input {
+  width: 52px;
+  padding: 3px 5px;
+  font-size: 11px;
+  border-radius: 6px;
+  border: 1px solid var(--glass-border);
+  background: rgba(0, 0, 0, 0.4);
+  color: var(--ctp2-cream);
+  text-align: center;
+}
+.ctp2-discount-input:focus {
+  outline: none;
+  border-color: var(--ctp2-amber);
+  box-shadow: 0 0 6px rgba(255, 176, 82, 0.4);
+}
+.ctp2-auction-price {
+  font-size: 12.5px;
+  color: var(--ctp2-cream);
+}
+.ctp2-auction-price strong {
+  color: #fef08a;
+  font-size: 13.5px;
+}
+.ctp2-auction-select {
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--glass-border);
+  background: rgba(23, 26, 33, 0.85);
+  color: var(--ctp2-cream);
+  font-size: 11.5px;
+}
+.ctp2-auction-bid-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+.ctp2-auction-bid-form input {
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--glass-border);
+  background: rgba(0, 0, 0, 0.45);
+  color: var(--ctp2-cream);
+  font-size: 12px;
+}
+.ctp2-auction-bid-actions {
+  display: flex;
+  gap: 6px;
+}
+.ctp2-auction-bid-btn {
+  flex: 1;
+  background: rgba(34, 197, 94, 0.25) !important;
+  border-color: rgba(34, 197, 94, 0.6) !important;
+  color: #86efac !important;
+  font-weight: 700 !important;
+}
+.ctp2-auction-bid-btn:hover:not(:disabled) {
+  background: rgba(34, 197, 94, 0.4) !important;
+  border-color: #4ade80 !important;
+}
+.ctp2-auction-skip-btn {
+  background: rgba(239, 68, 68, 0.2) !important;
+  border-color: rgba(239, 68, 68, 0.5) !important;
+  color: #fca5a5 !important;
+}
+.ctp2-auction-status-msg {
+  font-size: 11px;
+  line-height: 1.4;
+  color: rgba(255, 240, 207, 0.85);
+  font-style: italic;
+}
+.ctp2-auction-winner-box {
+  padding: 8px;
+  border-radius: 8px;
+  background: rgba(234, 179, 8, 0.15);
+  border: 1px solid rgba(234, 179, 8, 0.4);
+  font-size: 11.5px;
+  color: #fef08a;
+  line-height: 1.4;
+}
+.ctp2-auction-results-list {
+  margin: 4px 0;
+  padding-left: 16px;
+  font-size: 11px;
+}
+

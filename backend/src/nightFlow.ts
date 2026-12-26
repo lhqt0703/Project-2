@@ -1,8 +1,7 @@
-import type { ServerContext } from "./serverContext.js";
+﻿import type { ServerContext } from "./serverContext.js";
 import { appendLogEntry, buildWolfVoteBreakdown } from "./gameLog.js";
 import { appendGameEvent } from "./gameEvent.js";
 import {
-  emitSpiritWolfDecisionNeeded,
   emitWitchPendingDeath,
   getHostNightActionProgressByPlayerId,
   getSelectedElementalRoles,
@@ -16,10 +15,10 @@ import {
   canPlayerActAtNight,
   getActiveWolves,
   getParticipantIds,
-  getSpiritWolfId,
   getWitches,
-  isSpiritWolfAlive,
   isWolfAlignedPlayer,
+  isOnlyMirrorWolfAlive,
+  ALPHA_WOLF_ROLE,
   resetNightTurnState,
   getSeatingOrder,
 } from "./roomState.js";
@@ -38,7 +37,6 @@ type NightFlowDeps = {
 
 export function createNightFlow(ctx: ServerContext, deps: NightFlowDeps) {
   const WITCH_BONUS_MS = 10_000;
-  const SPIRIT_WOLF_DECISION_MS = 10_000;
 
   function getNonWolfTurnDurationMs(room: Room) {
     const rules = ensureRoomGameRules(room);
@@ -88,10 +86,6 @@ export function createNightFlow(ctx: ServerContext, deps: NightFlowDeps) {
       if (!room.daNghichState!.wolfDeadline) return null;
       return room.daNghichState!.wolfDeadline + getNightActionExtraMs(room, playerId);
     }
-    if (role === "Linh sói") {
-      if (!room.daNghichState!.spiritWolfDecisionDeadline) return null;
-      return room.daNghichState!.spiritWolfDecisionDeadline + getNightActionExtraMs(room, playerId);
-    }
 
     const baseDeadline = room.nightTurnDeadline ?? null;
     if (!baseDeadline) return null;
@@ -110,12 +104,7 @@ export function createNightFlow(ctx: ServerContext, deps: NightFlowDeps) {
 
     const rules = ensureRoomGameRules(room);
     if (rules.allNightActionsSimultaneous) {
-      if (expectedRole === "Linh sói") {
-        if (room.playerRoles?.[playerId] !== "Linh sói") return false;
-        if (!room.spiritWolfPendingPoisonedWolfId || room.spiritWolfDecisionMade) return false;
-      }
       const deadline = getSimultaneousRoleDeadline(room, playerId, expectedRole);
-      if (expectedRole === "Linh sói" && !deadline) return false;
       if (deadline && Date.now() >= deadline) return false;
       return true;
     }
@@ -130,7 +119,7 @@ export function createNightFlow(ctx: ServerContext, deps: NightFlowDeps) {
     const hasWolfRole = room.players.some((p) => isWolfAlignedPlayer(room, p.id));
     const selected = new Set<NightActionRole>();
 
-    if (hasWolfRole && !room.merchantWolfBiteDisabledTonight) selected.add("Sói");
+    if (hasWolfRole && !room.merchantWolfBiteDisabledTonight && !isOnlyMirrorWolfAlive(room)) selected.add("Sói");
     if (sourceRoles.includes(LOVE_ROLE) && canLoveChoosePartnerTonight(room)) {
       selected.add(LOVE_ROLE as NightActionRole);
     }
@@ -181,13 +170,6 @@ export function createNightFlow(ctx: ServerContext, deps: NightFlowDeps) {
     return Array.from(selected);
   }
 
-  function shouldIncludeSpiritWolfTurn(room: Room) {
-    if (room.spiritWolfDecisionMade) return false;
-    if (!room.spiritWolfPendingPoisonedWolfId) return false;
-    if (!isSpiritWolfAlive(room)) return false;
-    if ((room.deadPlayers || []).includes(room.spiritWolfPendingPoisonedWolfId)) return false;
-    return true;
-  }
 
   function emitElementalNightStateForRole(roomId: string, role: NightActionRole) {
     const room = ctx.rooms[roomId];
@@ -239,112 +221,13 @@ export function createNightFlow(ctx: ServerContext, deps: NightFlowDeps) {
 
     const order = room.nightTurnOrderSnapshot;
 
-    if (shouldIncludeSpiritWolfTurn(room)) {
-      ensureUpcomingSpiritWolfTurn(room, order);
-    }
 
     return [...order];
   }
 
-  function ensureUpcomingSpiritWolfTurn(room: Room, order: NightActionRole[]) {
-    const spiritRole: NightActionRole = "Linh sói";
-    const currentIndex = room.nightTurnIndex ?? -1;
-    const existingIndex = order.indexOf(spiritRole);
-    if (existingIndex >= 0 && existingIndex >= currentIndex) return;
 
-    const insertAt =
-      currentIndex >= 0
-        ? currentIndex + 1
-        : (() => {
-          const witchIndex = order.indexOf("Phù thủy");
-          return witchIndex >= 0 ? witchIndex + 1 : order.length;
-        })();
 
-    order.splice(Math.min(insertAt, order.length), 0, spiritRole);
-  }
 
-  function insertSpiritWolfIntoNightOrder(room: Room) {
-    if (!room.nightTurnOrderSnapshot) {
-      room.nightTurnOrderSnapshot = getBaseNightActionOrder(room);
-    }
-    ensureUpcomingSpiritWolfTurn(room, room.nightTurnOrderSnapshot);
-  }
-
-  function finishSpiritWolfTurn(roomId: string, timedOut: boolean) {
-    const room = ctx.rooms[roomId];
-    if (!room) return;
-    if (room.phase !== "night") return;
-    const rules = ensureRoomGameRules(room);
-    const isSequentialNight = !rules.allNightActionsSimultaneous;
-    if (isSequentialNight && room.nightTurnRole !== "Linh sói") return;
-
-    clearNightTurnTimer(room);
-    if (room.spiritWolfDecisionTimer) {
-      clearTimeout(room.spiritWolfDecisionTimer);
-      room.spiritWolfDecisionTimer = null;
-    }
-    room.daNghichState!.spiritWolfDecisionDeadline = null;
-
-    const pendingTargetId = room.spiritWolfPendingPoisonedWolfId;
-    if (timedOut && !room.spiritWolfDecisionMade && pendingTargetId) {
-      room.spiritWolfDecisionMade = true;
-      room.spiritWolfChoseSave = false;
-      const swid = getSpiritWolfId(room);
-      appendLogEntry(room, { type: "spirit_wolf_decision", phase: "night", actorId: swid, saved: false, timedOut: true });
-      if (swid) {
-        ctx.io.to(swid).emit("spiritWolfDecisionRecorded", { saved: false });
-      }
-    }
-
-    room.spiritWolfPendingPoisonedWolfId = null;
-
-    ctx.io.to(roomId).emit("roomUpdated", toPublicRoom(room));
-    emitHostNightActionProgress(roomId);
-    deps.checkAndEndGame(roomId, timedOut ? "spirit_wolf_timeout" : "spirit_wolf_decision");
-
-    if (isSequentialNight && !room.gameOver) {
-      startNightTurnByIndex(roomId, (room.nightTurnIndex ?? 0) + 1);
-    }
-  }
-
-  function startSpiritWolfDecisionWindow(roomId: string) {
-    const room = ctx.rooms[roomId];
-    if (!room) return;
-    if (room.phase !== "night") return;
-    if (!shouldIncludeSpiritWolfTurn(room)) return;
-
-    const rules = ensureRoomGameRules(room);
-    const durationMs = SPIRIT_WOLF_DECISION_MS;
-
-    if (rules.allNightActionsSimultaneous) {
-      if (room.spiritWolfDecisionTimer) {
-        clearTimeout(room.spiritWolfDecisionTimer);
-        room.spiritWolfDecisionTimer = null;
-      }
-      room.daNghichState!.spiritWolfDecisionDeadline = Date.now() + durationMs + 500;
-      emitSpiritWolfDecisionNeeded(roomId);
-      room.spiritWolfDecisionTimer = setTimeout(() => {
-        finishSpiritWolfTurn(roomId, true);
-      }, durationMs + 500);
-      ctx.io.to(roomId).emit("roomUpdated", toPublicRoom(room));
-      emitHostNightActionProgress(roomId);
-      return;
-    }
-
-    if (!room.nightTurnOrderSnapshot) {
-      room.nightTurnOrderSnapshot = getBaseNightActionOrder(room);
-    }
-    insertSpiritWolfIntoNightOrder(room);
-    const currentIndex = room.nightTurnIndex ?? -1;
-    const searchFrom = Math.max(0, currentIndex);
-    let spiritIndex = room.nightTurnOrderSnapshot.indexOf("Linh sói", searchFrom);
-    if (spiritIndex < 0) {
-      spiritIndex = room.nightTurnOrderSnapshot.indexOf("Linh sói");
-    }
-    if (spiritIndex < 0) return;
-
-    startNightTurnByIndex(roomId, spiritIndex, { durationMs });
-  }
 
   function startWolfPhase(roomId: string, opts?: { durationMs?: number; initializeVotes?: boolean; useTimer?: boolean }) {
     const room = ctx.rooms[roomId];
@@ -427,7 +310,6 @@ export function createNightFlow(ctx: ServerContext, deps: NightFlowDeps) {
   function getRoleTurnDurationMs(room: Room, role: NightActionRole) {
     if (role === "Sói") return getWolfTurnDurationMs(room);
     if (role === "Phù thủy") return getWitchTurnDurationMs(room);
-    if (role === "Linh sói") return SPIRIT_WOLF_DECISION_MS;
     return getNonWolfTurnDurationMs(room);
   }
 
@@ -460,7 +342,7 @@ export function createNightFlow(ctx: ServerContext, deps: NightFlowDeps) {
     }
 
     const role = order[index]!;
-    if (role === "Sói" && room.merchantWolfBiteDisabledTonight) {
+    if (role === "Sói" && (room.merchantWolfBiteDisabledTonight || isOnlyMirrorWolfAlive(room))) {
       room.daNghichState!.wolfDeadline = null;
       room.wolfVoteResolvedTonight = true;
       startNightTurnByIndex(roomId, index + 1);
@@ -473,7 +355,6 @@ export function createNightFlow(ctx: ServerContext, deps: NightFlowDeps) {
     room.nightTurnPaused = false;
     room.nightTurnRemainingMs = durationMs;
     room.nightTurnDeadline = Date.now() + durationMs + 500;
-    room.daNghichState!.spiritWolfDecisionDeadline = role === "Linh sói" ? room.nightTurnDeadline : room.daNghichState!.spiritWolfDecisionDeadline ?? null;
     room.hidePlayerRoleText = false;
 
     if (role === "Sói") {
@@ -481,15 +362,6 @@ export function createNightFlow(ctx: ServerContext, deps: NightFlowDeps) {
         durationMs,
         initializeVotes: opts?.initializeWolfVotes !== false,
       });
-    } else if (role === "Linh sói") {
-      emitSpiritWolfDecisionNeeded(roomId);
-      if (durationMs <= 0) {
-        setTimeout(() => finishSpiritWolfTurn(roomId, true), 0);
-      } else {
-        room.nightTurnTimer = setTimeout(() => {
-          finishSpiritWolfTurn(roomId, true);
-        }, durationMs + 500);
-      }
     } else {
       if (durationMs <= 0) {
         setTimeout(() => {
@@ -543,7 +415,7 @@ export function createNightFlow(ctx: ServerContext, deps: NightFlowDeps) {
       room.nightTurnDeadline = nonWolfDurationMs > 0 ? Date.now() + nonWolfDurationMs + 500 : null;
       const baseDeadline = room.nightTurnDeadline;
 
-      if (room.merchantWolfBiteDisabledTonight) {
+      if (room.merchantWolfBiteDisabledTonight || isOnlyMirrorWolfAlive(room)) {
         room.daNghichState!.wolfDeadline = null;
         room.wolfVoteResolvedTonight = true;
         emitWolfBiteDisabled(roomId);
@@ -595,7 +467,7 @@ export function createNightFlow(ctx: ServerContext, deps: NightFlowDeps) {
     if (room.gameMode === "soi_mu") return;
     if (room.wolfVoteResolvedTonight) return;
     const rules = ensureRoomGameRules(room);
-    if (room.merchantWolfBiteDisabledTonight) {
+    if (room.merchantWolfBiteDisabledTonight || isOnlyMirrorWolfAlive(room)) {
       room.daNghichState!.wolfDeadline = null;
       room.wolfVoteResolvedTonight = true;
       emitWolfBiteDisabled(roomId);
@@ -736,12 +608,8 @@ export function createNightFlow(ctx: ServerContext, deps: NightFlowDeps) {
   return {
     canPerformNightRoleAction,
     getSelectedNightActionRoles,
-    shouldIncludeSpiritWolfTurn,
     getBaseNightActionOrder,
     getEffectiveNightActionOrder,
-    insertSpiritWolfIntoNightOrder,
-    startSpiritWolfDecisionWindow,
-    finishSpiritWolfTurn,
     getWolfTurnDurationMs,
     getNonWolfTurnDurationMs,
     startWolfPhase,
@@ -771,11 +639,59 @@ export function calculateWolfBiteResults(
     return items[Math.floor(Math.random() * items.length)] ?? null;
   };
 
+  const isAlphaWolf = (wolfId: string) => room.playerRoles?.[wolfId] === ALPHA_WOLF_ROLE;
+  const getVoteWeight = (wolfId: string) => (isAlphaWolf(wolfId) ? 2 : 1);
+  const alphaTargets = new Set<string>();
+  const alphaCombinedTargets = new Set<string>();
+  activeWolves.forEach((wolfId) => {
+    if (!isAlphaWolf(wolfId)) return;
+    if (votes[wolfId]) {
+      alphaTargets.add(votes[wolfId]!);
+      alphaCombinedTargets.add(votes[wolfId]!);
+    }
+    if (votes2[wolfId]) {
+      alphaCombinedTargets.add(votes2[wolfId]!);
+    }
+  });
+
+  const resolveBonusTargets = (
+    topTied: string[],
+    secondTied: string[]
+  ): { primary: string | null; extra: string | null } => {
+    const sortAlphaFirst = (ids: string[]) => [
+      ...ids.filter((id) => alphaCombinedTargets.has(id)),
+      ...ids.filter((id) => !alphaCombinedTargets.has(id)),
+    ];
+    if (topTied.length >= 3) {
+      const alphaTop = topTied.filter((id) => alphaCombinedTargets.has(id));
+      if (alphaTop.length === 2) {
+        return { primary: alphaTop[0]!, extra: alphaTop[1]! };
+      }
+      if (alphaTop.length === 1) {
+        return { primary: alphaTop[0]!, extra: null };
+      }
+      return { primary: null, extra: null };
+    }
+    if (topTied.length === 2) {
+      const ordered = sortAlphaFirst(topTied);
+      return { primary: ordered[0]!, extra: ordered[1]! };
+    }
+    const primary = topTied[0] ?? null;
+    if (secondTied.length === 1) {
+      return { primary, extra: secondTied[0]! };
+    }
+    if (secondTied.length >= 2) {
+      const alphaSecond = secondTied.filter((id) => alphaCombinedTargets.has(id));
+      return { primary, extra: alphaSecond.length === 1 ? alphaSecond[0]! : null };
+    }
+    return { primary, extra: null };
+  };
+
   const counts: Record<string, number> = {};
   activeWolves.forEach((wolfId) => {
     const target = votes[wolfId];
     if (!target) return;
-    counts[target] = (counts[target] || 0) + 1;
+    counts[target] = (counts[target] || 0) + getVoteWeight(wolfId);
   });
 
   let killedTonight: string | null = null;
@@ -789,7 +705,12 @@ export function calculateWolfBiteResults(
     if (entries.length > 1 && entries[0]![1] === entries[1]![1]) {
       const topCount = entries[0]![1];
       const tiedTargets = entries.filter(([, count]) => count === topCount).map(([targetId]) => targetId);
-      killedTonight = forceWolfBiteFirstNight ? randomFrom(tiedTargets) : null;
+      const alphaTied = tiedTargets.filter((targetId) => alphaTargets.has(targetId));
+      if (alphaTied.length === 1) {
+        killedTonight = alphaTied[0]!;
+      } else {
+        killedTonight = forceWolfBiteFirstNight ? randomFrom(tiedTargets) : null;
+      }
     } else {
       killedTonight = entries[0]![0];
     }
@@ -817,8 +738,9 @@ export function calculateWolfBiteResults(
         const uniq = new Set<string>();
         if (t1) uniq.add(t1);
         if (t2) uniq.add(t2);
+        const weight = getVoteWeight(wid);
         for (const t of uniq) {
-          combinedCounts[t] = (combinedCounts[t] || 0) + 1;
+          combinedCounts[t] = (combinedCounts[t] || 0) + weight;
         }
       }
 
@@ -843,23 +765,11 @@ export function calculateWolfBiteResults(
 
           const max1 = sortedVotes[0];
           const S1 = max1 !== undefined ? voteGroups[max1]! : [];
-
-          if (S1.length >= 3) {
-            killedTonight = null;
-            killedTonightExtra = null;
-          } else if (S1.length === 2) {
-            killedTonight = S1[0]!;
-            killedTonightExtra = S1[1]!;
-          } else {
-            killedTonight = S1[0]!;
-            const max2 = sortedVotes[1];
-            const S2 = max2 !== undefined ? voteGroups[max2]! : [];
-            if (S2.length === 1) {
-              killedTonightExtra = S2[0]!;
-            } else {
-              killedTonightExtra = null;
-            }
-          }
+          const max2 = sortedVotes[1];
+          const S2 = max2 !== undefined ? voteGroups[max2]! : [];
+          const resolved = resolveBonusTargets(S1, S2);
+          killedTonight = resolved.primary;
+          killedTonightExtra = resolved.extra;
         }
       } else {
         const eligible = Object.entries(combinedCounts).filter(([, c]) => c >= 2);
@@ -869,27 +779,15 @@ export function calculateWolfBiteResults(
         } else {
           eligible.sort((a, b) => b[1] - a[1]);
           const topCount = eligible[0]![1];
-          const topTied = eligible.filter(([, c]) => c === topCount);
-          if (topTied.length >= 3) {
-            killedTonight = null;
-            killedTonightExtra = null;
-          } else if (topTied.length === 2) {
-            killedTonight = topTied[0]![0];
-            killedTonightExtra = topTied[1]![0];
-          } else {
-            killedTonight = eligible[0]![0];
-
-            const remaining = eligible.filter(([pid]) => pid !== killedTonight);
-            if (remaining.length) {
-              const secondCount = remaining[0]![1];
-              const secondTied = remaining.filter(([, c]) => c === secondCount);
-              if (secondTied.length === 1) {
-                killedTonightExtra = remaining[0]![0];
-              } else {
-                killedTonightExtra = null;
-              }
-            }
-          }
+          const topTied = eligible.filter(([, c]) => c === topCount).map(([pid]) => pid);
+          const remaining = eligible.filter(([pid]) => !topTied.includes(pid));
+          const secondCount = remaining.length ? remaining[0]![1] : null;
+          const secondTied = secondCount !== null
+            ? remaining.filter(([, c]) => c === secondCount).map(([pid]) => pid)
+            : [];
+          const resolved = resolveBonusTargets(topTied, secondTied);
+          killedTonight = resolved.primary;
+          killedTonightExtra = resolved.extra;
         }
       }
     }

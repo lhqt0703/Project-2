@@ -181,7 +181,7 @@ export function useWolfRole({
   const isBanSoiAligned = room.daNghichState?.banSoiWolfAligned === true;
   const isWildWolfConverted = room.daNghichState?.wildWolfConvertedSelf === true;
   const isWolfTeam = useMemo(() => {
-    if (role === "Sói" || role === "Sói con" || role === "Sói Dại") return true;
+    if (role === "Sói" || role === "Sói con" || role === "Sói Dại" || role === "Sói gương" || role === "Sói đầu đàn") return true;
     return role === "Bán sói" && (isBanSoiAligned || isWildWolfConverted);
   }, [isBanSoiAligned, isWildWolfConverted, role]);
   const isWildWolf = role === "Sói Dại";

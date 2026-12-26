@@ -187,7 +187,6 @@ const entryByType: MockEntryByType = {
   love_escape_missed: { type: "love_escape_missed", phase: "night", actorId: "actorId", partnerId: "partnerId" },
   love_escape: { type: "love_escape", phase: "night", targetIds: ["actorId", "partnerId"] },
   love_link_death: { type: "love_link_death", phase: "day", sourceId: "sourceId", targetId: "targetId" },
-  spirit_wolf_decision: { type: "spirit_wolf_decision", phase: "night", actorId: "actorId", saved: true },
   ban_soi_aligned: { type: "ban_soi_aligned", phase: "night", targetId: "targetId" },
   wild_wolf_conversion: {
     type: "wild_wolf_conversion",

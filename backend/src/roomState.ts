@@ -2,9 +2,10 @@ import { type Room, type NightActionRole } from "./serverTypes.js";
 import { resetMerchantRoundState } from "./merchant.js";
 
 
-const WOLF_ROLES = new Set(["Sói", "Sói con", "Sói Dại"]);
+export const MIRROR_WOLF_ROLE = "Sói gương";
+export const ALPHA_WOLF_ROLE = "Sói đầu đàn";
+const WOLF_ROLES = new Set(["Sói", "Sói con", "Sói Dại", MIRROR_WOLF_ROLE, ALPHA_WOLF_ROLE]);
 const BAN_SOI_ROLE = "Bán sói";
-const SPIRIT_WOLF_ROLE = "Linh sói";
 const WILD_WOLF_ROLE = "Sói Dại";
 const WOLF_CUB_ROLE = "Sói con";
 
@@ -38,15 +39,6 @@ export function canPlayerActAtNight(room: Room, playerId: string) {
   return !(room.deadPlayers || []).includes(playerId) || isAngelHiddenRevivedPlayer(room, playerId);
 }
 
-export function getSpiritWolfId(room: Room): string | null {
-  const cached = room.spiritWolfId;
-  if (cached && room.players.find((p) => p.id === cached) && room.playerRoles?.[cached] === SPIRIT_WOLF_ROLE) {
-    return cached;
-  }
-  const found = room.players.find((p) => room.playerRoles?.[p.id] === SPIRIT_WOLF_ROLE)?.id || null;
-  room.spiritWolfId = found;
-  return found;
-}
 
 export function getBanSoiId(room: Room): string | null {
   const cached = room.banSoiId;
@@ -75,11 +67,6 @@ export function getWildWolfId(room: Room): string | null {
   return found;
 }
 
-export function isSpiritWolfAlive(room: Room) {
-  const id = getSpiritWolfId(room);
-  if (!id) return false;
-  return canPlayerActAtNight(room, id);
-}
 
 export function isWildWolfAlive(room: Room) {
   const id = getWildWolfId(room);
@@ -96,7 +83,7 @@ export function isWolfAlignedPlayer(room: Room, playerId: string) {
   if (isWildWolfConvertedPlayer(room, playerId)) return true;
   if (isWolfRole(role)) return true;
   if (role === BAN_SOI_ROLE) return room.daNghichState?.banSoiWolfAligned === true && getBanSoiId(room) === playerId;
-  return room.daNghichState?.spiritWolfWolfAligned === true && getSpiritWolfId(room) === playerId;
+  return false;
 }
 
 export function markWildWolfConversionReadyIfWolfDied(room: Room, playerId: string) {
@@ -121,11 +108,23 @@ export function isPlayerConnected(room: Room, playerId: string) {
   return player ? player.connected !== false : false;
 }
 
+export function isOnlyMirrorWolfAlive(room: Room) {
+  const aliveWolves = room.players
+    .filter((p) => isWolfAlignedPlayer(room, p.id))
+    .map((p) => p.id)
+    .filter((id) => canPlayerActAtNight(room, id));
+  return aliveWolves.length > 0 && aliveWolves.every((id) => room.playerRoles?.[id] === MIRROR_WOLF_ROLE);
+}
+
 export function getActiveWolves(room: Room) {
   const allWolves = room.players
     .filter((p) => isWolfAlignedPlayer(room, p.id))
     .map((p) => p.id);
-  return allWolves.filter((id) => canPlayerActAtNight(room, id));
+  const aliveWolves = allWolves.filter((id) => canPlayerActAtNight(room, id));
+  if (aliveWolves.length > 0 && aliveWolves.every((id) => room.playerRoles?.[id] === MIRROR_WOLF_ROLE)) {
+    return [];
+  }
+  return aliveWolves;
 }
 
 export function getWitches(room: Room) {
@@ -186,25 +185,16 @@ export function clearNightTurnTimer(room: Room) {
   }
 }
 
-export function clearSpiritWolfDecisionTimer(room: Room) {
-  if (room.spiritWolfDecisionTimer) {
-    clearTimeout(room.spiritWolfDecisionTimer);
-    room.spiritWolfDecisionTimer = null;
-  }
-}
 
 export function resetNightTurnState(room: Room) {
   clearNightTurnTimer(room);
-  clearSpiritWolfDecisionTimer(room);
   room.nightTurnIndex = -1;
   room.nightTurnRole = null;
   room.nightTurnDeadline = null;
   room.nightTurnPaused = false;
   room.nightTurnRemainingMs = null;
   room.daNghichState!.wolfTurnRemainingMs = null;
-  room.daNghichState!.spiritWolfDecisionRemainingMs = null;
   room.nightActionExtraTimeMsByPlayerId = {};
-  room.daNghichState!.spiritWolfDecisionDeadline = null;
   delete room.nightTurnOrderSnapshot;
 }
 
@@ -246,7 +236,14 @@ export function clearGameTimers(room: Room) {
     clearTimeout(room.trialVerdictTimer);
     room.trialVerdictTimer = null;
   }
-  clearSpiritWolfDecisionTimer(room);
+  if (room.scissorTransitionTimer) {
+    clearTimeout(room.scissorTransitionTimer);
+    room.scissorTransitionTimer = null;
+  }
+  if (room.scissorNightTimer) {
+    clearTimeout(room.scissorNightTimer);
+    room.scissorNightTimer = null;
+  }
 }
 
 export function resetRoomFromGameToLobby(room: Room) {
@@ -316,9 +313,13 @@ export function resetRoomFromGameToLobby(room: Room) {
   room.witchPoisonTargetTonight = {};
   room.witchHealTargetAt = {};
   room.witchPoisonTargetAt = {};
-  room.spiritWolfPendingPoisonedWolfId = null;
-  room.daNghichState!.spiritWolfDecisionDeadline = null;
   room.publicRevealedRolesByPlayerId = {};
+  room.scissorState = {
+    activeActorId: null,
+    revealedPlayerIds: [],
+    usedPlayerIds: [],
+    nightTransitionDeadline: null,
+  };
   room.villageChiefPendingWolfDeath = null;
   room.villageChiefExtraVoteAvailable = false;
   room.daNghichState!.villageChiefExtraVoteReady = false;

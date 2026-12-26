@@ -70,6 +70,13 @@ export type CoffeePrivateStatePayload = {
 };
 
 export type HunterShotPayload = { hunterId: string; targetId: string };
+export type ScissorThrownPayload = {
+  actorId: string;
+  targetId: string;
+  targetIsWolf: boolean;
+  backlash: boolean;
+  timestamp?: number;
+};
 export type LoveArrowShotPayload = { cupidId: string; targetId: string; timestamp?: number };
 export type LoveStatePayload = {
   cupidId: string | null;
@@ -160,7 +167,9 @@ export type EliminationCause =
   | { type: "cancer_doctor" }
   | { type: "nam_thu_smile" }
   | { type: "suy_than_pee" }
-  | { type: "song_trung_rob" };
+  | { type: "song_trung_rob" }
+  | { type: "scissor_throw"; actorId: string }
+  | { type: "scissor_backlash" };
 
 export type GameLogEntry =
   | { type: "wolf_vote"; phase: GameLogEntryPhase; voteBreakdown: WolfVoteBreakdown[] }
@@ -200,7 +209,6 @@ export type GameLogEntry =
   | { type: "love_escape_missed"; phase: GameLogEntryPhase; actorId: string; partnerId: string }
   | { type: "love_escape"; phase: GameLogEntryPhase; targetIds: string[] }
   | { type: "love_link_death"; phase: GameLogEntryPhase; sourceId: string; targetId: string }
-  | { type: "spirit_wolf_decision"; phase: GameLogEntryPhase; actorId?: string | null; saved: boolean; timedOut?: boolean }
   | { type: "ban_soi_aligned"; phase: GameLogEntryPhase; targetId: string }
   | { type: "wild_wolf_conversion"; phase: GameLogEntryPhase; actorId: string | null; targetId: string | null; success: boolean; previousTargetRole?: string | null; savedByGuardian?: boolean; savedByWitch?: boolean; reason?: "saved" | "no_target" }
   | { type: "saved_by_guardian"; phase: GameLogEntryPhase; targetIds: string[]; actorId?: string | null }
@@ -227,7 +235,9 @@ export type GameLogEntry =
       matches?: { targetId: string; herbRole: "Linh Chi" | "Đông Trùng" }[];
       foundHerbs?: ("Linh Chi" | "Đông Trùng")[];
     }
-  | { type: "coffee_herb_search"; phase: GameLogEntryPhase; actorId: string; targetId: string; herbRole: "Linh Chi" | "Đông Trùng" };
+  | { type: "coffee_herb_search"; phase: GameLogEntryPhase; actorId: string; targetId: string; herbRole: "Linh Chi" | "Đông Trùng" }
+  | { type: "scissor_reveal"; phase: GameLogEntryPhase; actorId: string }
+  | { type: "scissor_throw"; phase: GameLogEntryPhase; actorId: string; targetId: string; targetIsWolf: boolean; backlash: boolean };
 
 export type GameLogNight = {
   night: number;
@@ -245,8 +255,6 @@ export type RolesRevealUpdatedPayload = {
 };
 export type PublicRolesRevealUpdatedPayload = { roomId: string; rolesByPlayerId: Record<string, string> };
 
-export type SpiritWolfDecisionNeededPayload = { targetId: string; deadline?: number | null };
-export type SpiritWolfDecisionRecordedPayload = { saved: boolean };
 export type WildWolfConvertedStatePayload = { converted: boolean };
 export type WildWolfConversionUpdatedPayload = { available: boolean; requested: boolean };
 

@@ -520,7 +520,7 @@ export function mapEventToScores(
           playerId: actorId,
           category: "action",
           points: pts,
-          reason: "Linh sói/Thiên sứ chọn phe thắng từ sớm",
+          reason: "Thiên sứ chọn phe thắng từ sớm",
         });
       });
       break;
@@ -533,7 +533,7 @@ export function mapEventToScores(
           playerId: actorId,
           category: "action",
           points: pts,
-          reason: "Linh sói/Thiên sứ chọn phe thắng ở giữa game",
+          reason: "Thiên sứ chọn phe thắng ở giữa game",
         });
       });
       break;
@@ -546,7 +546,7 @@ export function mapEventToScores(
           playerId: actorId,
           category: "action",
           points: pts,
-          reason: "Linh sói/Thiên sứ chọn phe thắng ở cuối game",
+          reason: "Thiên sứ chọn phe thắng ở cuối game",
         });
       });
       break;

@@ -1,4 +1,4 @@
-import type { Socket } from "socket.io";
+﻿import type { Socket } from "socket.io";
 import type { ServerContext } from "./serverContext.js";
 import path from "path";
 import fs from "fs";
@@ -17,7 +17,6 @@ import {
 import {
   clearGameTimers,
   clearNightTurnTimer,
-  clearSpiritWolfDecisionTimer,
   clearTrialState,
   canPlayerActAtNight,
   ensureWitchState,
@@ -28,14 +27,14 @@ import {
   getParticipantIds,
   getParticipantPlayers,
   getBanSoiId,
-  getSpiritWolfId,
   getWildWolfId,
   getTrialVoters,
   getWitches,
   isPlayerConnected,
-  isSpiritWolfAlive,
   isWolfAlignedPlayer,
   isWolfRole,
+  isOnlyMirrorWolfAlive,
+  MIRROR_WOLF_ROLE,
   markWolfCubExtraBiteReadyIfDied,
   markWildWolfConversionReadyIfWolfDied,
   resetNightTurnState,
@@ -72,7 +71,6 @@ import {
   emitPublicDayGameLogToSocket,
   emitPublicDayGameLogToRoom,
   emitRolesRevealToSocket,
-  emitSpiritWolfDecisionNeeded,
   getHostNightActionProgressByPlayerId,
   emitWitchPendingDeath,
   emitWitchPotions,
@@ -190,6 +188,12 @@ import {
   takeDueCoffeeDelayedPoisons,
 } from "./coffeeRoles.js";
 import {
+  clearScissorTimers,
+  handleScissorReveal,
+  handleScissorThrow,
+  resetScissorState,
+} from "./scissorMaster.js";
+import {
   ensureCoTyPhuState,
   finishCoTyPhuRound,
   setCoTyPhuStartingMoney,
@@ -200,7 +204,6 @@ import { buyCoTyPhu2Land, claimCoTyPhu2Organizer, receiveCoTyPhu2Card, startCoTy
 import { coTyPhu2AuctionAction } from "./coTyPhu2Auction.js";
 import { VIP_REAL_NAMES } from "./vip.js";
 
-const SPIRIT_WOLF_ROLE = "Linh sói";
 const NORMAL_WOLF_ROLE = "Sói";
 const WILD_WOLF_ROLE = "Sói Dại";
 const HOST_EXTRA_TIME_NON_WOLF_ROLES = new Set([
@@ -315,8 +318,6 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
 
   const {
     canPerformNightRoleAction,
-    startSpiritWolfDecisionWindow,
-    finishSpiritWolfTurn,
     getWolfTurnDurationMs,
     getNonWolfTurnDurationMs,
     startWolfPhase,
@@ -577,12 +578,12 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
     const role = room.playerRoles?.[playerId] || null;
     if (!role) return null;
 
-    if (role === SPIRIT_WOLF_ROLE) {
-      if (!room.daNghichState!.spiritWolfDecisionDeadline || !room.spiritWolfPendingPoisonedWolfId || room.spiritWolfDecisionMade) {
-        return null;
-      }
-      return room.daNghichState!.spiritWolfDecisionDeadline + getNightActionExtraMs(room, playerId);
-    }
+
+
+
+
+
+
 
     if (!room.nightTurnDeadline) return null;
     let deadline = room.nightTurnDeadline + getNightActionExtraMs(room, playerId);
@@ -714,12 +715,9 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
       room.daNghichState!.banSoiWolfAligned = false;
       room.daNghichState!.banSoiWolfAlignedPending = false;
     }
-    if (room.spiritWolfId === targetId) {
-      room.spiritWolfId = null;
-      room.daNghichState!.spiritWolfWolfAligned = false;
-      room.daNghichState!.spiritWolfWolfAlignedPending = false;
-      room.spiritWolfPendingPoisonedWolfId = null;
-    }
+
+
+
 
     ctx.io.in(targetId).socketsJoin(`wolves_${roomId}`);
     ctx.io.in(targetId).socketsLeave(`witches_${roomId}`);
@@ -1034,7 +1032,6 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
     const coffeeMakerKilledByWolfIds: string[] = [];
     const healEntries = Object.entries(room.witchHealTargetTonight || {});
     const wolfAttackAt = room.wolfAttackResolvedAt || Date.now();
-    const spiritWolfId = getSpiritWolfId(room);
     const banSoiId = getBanSoiId(room);
     const wildWolfConvertTargetId =
       room.daNghichState!.wildWolfConvertRequestedTonight &&
@@ -1124,13 +1121,6 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
         room.daNghichState!.wildWolfConvertAvailableTonight = false;
         room.daNghichState!.wildWolfConvertRequestedTonight = false;
         room.wildWolfConvertActorId = null;
-        continue;
-      }
-
-      if (currentTargetId === spiritWolfId) {
-        if (!wasHealed && !isProtected) {
-          room.daNghichState!.spiritWolfWolfAlignedPending = true;
-        }
         continue;
       }
 
@@ -2034,17 +2024,6 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
         emitElementalBuffVoteState(roomId, clientId);
       }
 
-      if (room.playerRoles?.[clientId] === SPIRIT_WOLF_ROLE) {
-        const rules = ensureRoomGameRules(room);
-        if (
-          (rules.allNightActionsSimultaneous || room.nightTurnRole === SPIRIT_WOLF_ROLE) &&
-          !room.spiritWolfDecisionMade &&
-          room.spiritWolfPendingPoisonedWolfId
-        ) {
-          emitSpiritWolfDecisionNeeded(roomId);
-        }
-      }
-
       callback?.({ ok: true });
 
     } else {
@@ -2420,6 +2399,7 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
 
     room.deadPlayers = room.deadPlayers || [];
     room.publicRevealedRolesByPlayerId = {};
+    resetScissorState(room);
     room.angelReviveAvailableByPlayerId = {};
     room.angelReviveUsedPlayerIds = [];
     room.angelReviveRecordsByAngelId = {};
@@ -2440,6 +2420,7 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
     room.wolfExtraBiteNextNight = room.wolfExtraBiteNextNight || false;
     room.wolfBonusBiteThisNight = false;
     room.hunterShotPlayerIds = [];
+    resetScissorState(room);
     room.loveCupidId = null;
     room.loveTargetId = null;
     room.loveTargetWolfAligned = false;
@@ -2470,13 +2451,6 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
 
     room.gameOver = false;
     room.winner = undefined;
-    room.spiritWolfId = getSpiritWolfId(room);
-    room.spiritWolfDecisionMade = false;
-    room.spiritWolfChoseSave = false;
-    room.daNghichState!.spiritWolfWolfAligned = false;
-    room.daNghichState!.spiritWolfWolfAlignedPending = false;
-    room.spiritWolfPendingPoisonedWolfId = null;
-    room.daNghichState!.spiritWolfDecisionDeadline = null;
     room.wildWolfConvertedPlayerIds = [];
     room.banSoiId = getBanSoiId(room);
     room.daNghichState!.banSoiWolfAligned = false;
@@ -2814,6 +2788,7 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
     room.seerResultsTonight = {};
     room.hunterTargetTonight = {};
     room.hunterShotPlayerIds = [];
+    resetScissorState(room);
     room.loveCupidId = null;
     room.loveTargetId = null;
     room.loveTargetWolfAligned = false;
@@ -2841,12 +2816,6 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
     room.dayDiscussionDeadline = null;
     room.dayDeadline = null;
     room.hidePlayerRoleText = true;
-    room.spiritWolfDecisionMade = false;
-    room.spiritWolfChoseSave = false;
-    room.daNghichState!.spiritWolfWolfAligned = false;
-    room.daNghichState!.spiritWolfWolfAlignedPending = false;
-    room.spiritWolfPendingPoisonedWolfId = null;
-    room.daNghichState!.spiritWolfDecisionDeadline = null;
     room.banSoiId = null;
     room.daNghichState!.banSoiWolfAligned = false;
     room.daNghichState!.banSoiWolfAlignedPending = false;
@@ -3309,6 +3278,217 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
     }
   });
 
+  function enterNightPhase(roomId: string, previousPhase?: string) {
+    const room = rooms[roomId];
+    if (!room || room.gameOver) return;
+    const nightTransitionDelayMs =
+      previousPhase === "dusk" && (room.gameMode || "da_nghich") === "da_nghich"
+        ? 4_300 //Tofuedited Kiểm soát thời gian hiệu ứng chuyển cảnh dusk sang night
+        : 0;
+    clearScissorTimers(room);
+    if (room.scissorState) {
+      room.scissorState.activeActorId = null;
+      room.scissorState.nightTransitionDeadline = null;
+    }
+    room.nightTransitionEndsAt = nightTransitionDelayMs > 0 ? Date.now() + nightTransitionDelayMs : null;
+    room.phase = "night";
+    room.hidePlayerRoleText = true;
+    ctx.io.to(roomId).emit("phaseChanged", "night");
+
+    if (previousPhase === "day") {
+      const currentNightLog = ensureNightLog(room);
+      const hasDayVoteLog = currentNightLog?.entries.some((entry) =>
+        entry.phase === "day" &&
+        (
+          entry.type === "day_vote" ||
+          entry.type === "day_result" ||
+          entry.type === "day_vote_skipped" ||
+          entry.type === "trial_verdict" ||
+          entry.type === "scissor_throw"
+        )
+      );
+      const hadDayVotingState =
+        !!room.dayDeadline ||
+        !!room.dayDiscussionDeadline ||
+        (room.dayVoters || []).length > 0 ||
+        Object.values(room.dayVotes || {}).some(Boolean);
+      if (!hasDayVoteLog && hadDayVotingState) {
+        appendLogEntry(room, { type: "day_vote_skipped", phase: "day" });
+      }
+    }
+    if (room.dayTimer) {
+      clearTimeout(room.dayTimer);
+      room.dayTimer = null;
+    }
+    if (room.dayDiscussionTimer) {
+      clearTimeout(room.dayDiscussionTimer);
+      room.dayDiscussionTimer = null;
+    }
+    room.dayPaused = false;
+    room.dayRemainingMs = null;
+    room.dayPausedType = null;
+    room.dayVoters = [];
+    room.dayVotes = {};
+    room.dayLocked = {};
+    room.dayDiscussionDeadline = null;
+    room.dayDeadline = null;
+    room.soiMuState!.namThuTargetId = null;
+    room.soiMuState!.suyThanTargetId = null;
+    ctx.io.to(roomId).emit("dayDiscussionStarted", { deadline: null });
+    clearTrialState(room);
+
+    room.nightCount = (room.nightCount || 0) + 1;
+    resetCoffeeNightState(room);
+    expireUnusedAngelReviveOpportunities(room);
+    const activatedAngelRevives = activateAngelRevivesForNight(room);
+    for (const record of activatedAngelRevives) {
+      const targetNight = (room.nightCount || 1) - 1;
+      if (targetNight > 0) {
+        room.gameLog = room.gameLog || [];
+        let prevNightLog = room.gameLog.find((n) => n.night === targetNight);
+        if (!prevNightLog) {
+          prevNightLog = { night: targetNight, at: Date.now(), entries: [] };
+          room.gameLog.push(prevNightLog);
+        }
+        prevNightLog.entries.push({
+          type: "angel_revive_activated",
+          phase: "day",
+          actorId: record.angelId,
+          targetId: record.targetId,
+          guess: record.guess,
+        });
+      }
+      if (isWolfAlignedPlayer(room, record.targetId)) {
+        ctx.io.in(record.targetId).socketsJoin(`wolves_${roomId}`);
+      }
+      emitAngelPrivateState(ctx, roomId, room, record.angelId);
+      emitAngelPrivateState(ctx, roomId, room, record.targetId);
+    }
+    emitAngelPrivateStateForAll(ctx, roomId, room);
+    emitPublicDayGameLogToRoom(roomId);
+    checkAndEndGame(roomId, "angel_revive_expired");
+    if (room.gameOver) return;
+
+    if (ensureRoomGameRules(room).twoHeartsFirstTwoNights) {
+      if (room.nightCount <= TWO_HEARTS_NIGHT_LIMIT) {
+        if (!room.daNghichState!.sharedHeartsVisible) {
+          initTwoHeartsForParticipants(room);
+        }
+      } else {
+        room.daNghichState!.sharedHeartsVisible = false;
+        room.daNghichState!.playerHearts = {};
+      }
+    } else {
+      room.daNghichState!.sharedHeartsVisible = false;
+      room.daNghichState!.playerHearts = {};
+    }
+
+    ensureNightLog(room);
+
+    const rulesForChief = ensureRoomGameRules(room);
+    if (
+      room.daNghichState!.elementalSelectedBuffId === PROTECTOR_PERMANENT_BUFF_ID &&
+      room.elementalSelectedBuffAppliesNight !== null &&
+      typeof room.elementalSelectedBuffAppliesNight !== "undefined" &&
+      room.elementalSelectedBuffAppliesNight <= (room.nightCount || 0)
+    ) {
+      room.protectorImmortalityPermanent = true;
+    }
+    room.daNghichState!.privatePlayerHearts = {};
+    room.daNghichState!.privateHeartVisiblePlayerIds = [];
+    room.daNghichState!.playerHeartShakeIds = [];
+    room.daNghichState!.villageChiefDyingFramePlayerIds = [];
+    if (
+      rulesForChief.villageChiefKnowsWolfBite &&
+      room.villageChiefPendingWolfDeath &&
+      room.villageChiefPendingWolfDeath.bittenNight < (room.nightCount || 0) &&
+      !(room.deadPlayers || []).includes(room.villageChiefPendingWolfDeath.playerId)
+    ) {
+      const targetId = room.villageChiefPendingWolfDeath.playerId;
+      room.daNghichState!.privatePlayerHearts = room.daNghichState!.privatePlayerHearts || {};
+      room.daNghichState!.privatePlayerHearts[targetId] = 1;
+      room.daNghichState!.privateHeartVisiblePlayerIds = [targetId];
+      room.daNghichState!.playerHeartShakeIds = [targetId];
+    }
+
+    const wildWolfId = getWildWolfId(room);
+    room.daNghichState!.wildWolfConvertAvailableTonight =
+      room.wildWolfConvertReadyNextNight === true &&
+      room.wildWolfConvertUsed !== true &&
+      !!wildWolfId &&
+      !(room.deadPlayers || []).includes(wildWolfId);
+    room.wildWolfConvertReadyNextNight = false;
+    room.daNghichState!.wildWolfConvertRequestedTonight = false;
+    room.wildWolfConvertActorId = null;
+    room.wildWolfConvertTargetId = null;
+    emitWildWolfConversionState(roomId, room);
+
+    prepareMerchantNightState(room);
+    if (
+      room.merchantGuardianCarryoverTargetId &&
+      room.merchantGuardianCarryoverNight === (room.nightCount || 0)
+    ) {
+      appendLogEntry(room, {
+        type: "merchant_item_used",
+        phase: "night",
+        itemId: "moth-cocoon",
+        targetId: room.merchantGuardianCarryoverTargetId,
+      });
+      appendPoppyGlassesViewLogs(room, room.merchantGuardianCarryoverTargetId);
+    }
+    emitMerchantCheeseMarks(roomId);
+    ctx.io.to(roomId).emit("roomUpdated", toPublicRoom(room));
+
+    room.wolfBonusBiteThisNight = !!room.wolfExtraBiteNextNight;
+    room.wolfExtraBiteNextNight = false;
+    room.killedTonight = null;
+    room.killedTonightExtra = null;
+
+    if (room.wolfBonusBiteThisNight) {
+      appendLogEntry(room, { type: "bonus_bite", phase: "night" });
+    }
+
+    room.lastProtected = room.protectedTonight ?? null;
+    room.protectedTonight = null;
+    room.protectedTonightBy = null;
+    room.protectedTonightAt = null;
+
+    for (const p of room.players) {
+      if (room.playerRoles?.[p.id] === "Bảo vệ") {
+        ctx.io.to(p.id).emit("guardianProtected", null);
+      }
+    }
+    room.hunterTargetTonight = {};
+    room.elementalTargetTonight = {};
+    room.elementalCorrectGuessPlayerIdsTonight = [];
+    room.elementalBuffVotesTonight = {};
+    room.seerUsedTonight = {};
+    room.seerResultsTonight = {};
+    room.chiefUsedTonight = {};
+    room.witchHealTargetTonight = {};
+    room.witchPoisonTargetTonight = {};
+    room.witchHealTargetAt = {};
+    room.witchPoisonTargetAt = {};
+    room.daNghichState!.wolfVotes = {};
+    room.daNghichState!.wolfVotes2 = {};
+    room.wolfLocked = {};
+    room.daNghichState!.wolfDeadline = null;
+    room.wolfVoteResolvedTonight = false;
+    room.nightActionExtraTimeMsByPlayerId = {};
+    room.nightTurnRemainingMs = null;
+    room.daNghichState!.wolfTurnRemainingMs = null;
+    room.wolfAttackResolvedAt = null;
+    room.loveEscapeVotesTonight = {};
+    room.loveEscapeVoteAt = {};
+    room.loveEscapeActiveTonight = false;
+    room.loveEscapeActivatedAt = null;
+    emitLoveStateToPair(ctx, roomId, room);
+    emitMerchantPrivateStateForAll(roomId);
+    emitCoffeePrivateStateForAll(roomId);
+
+    startNightTurnFlow(roomId, { delayMs: nightTransitionDelayMs });
+  }
+
   socket.on("changePhase", ({ roomId, phase }) => {
     const room = rooms[roomId];
     if (!room) return;
@@ -3316,13 +3496,20 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
     if (room.gameOver) return;
 
     const previousPhase = room.phase;
-    const nightTransitionDelayMs =
-      phase === "night" && previousPhase === "dusk" && (room.gameMode || "da_nghich") === "da_nghich"
-        ? 4_300 //Tofuedited Kiểm soát thời gian hiệu ứng chuyển cảnh dusk sang night
-        : 0;
-    room.nightTransitionEndsAt = nightTransitionDelayMs > 0 ? Date.now() + nightTransitionDelayMs : null;
+    if (phase === "night") {
+      console.log(`[changePhase] Phòng ${roomId} chuyển sang phase '${phase}'`);
+      enterNightPhase(roomId, previousPhase);
+      return;
+    }
+
+    clearScissorTimers(room);
+    if (room.scissorState) {
+      room.scissorState.activeActorId = null;
+      room.scissorState.nightTransitionDeadline = null;
+    }
+    room.nightTransitionEndsAt = null;
     room.phase = phase;
-    if (phase === "dusk" || phase === "day" || phase === "night") {
+    if (phase === "dusk" || phase === "day") {
       room.hidePlayerRoleText = true;
     }
     console.log(`[changePhase] Phòng ${roomId} chuyển sang phase '${phase}'`);
@@ -3360,18 +3547,7 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
       ) {
         finishWolfVoting(roomId);
       }
-      clearSpiritWolfDecisionTimer(room);
-      room.daNghichState!.spiritWolfDecisionDeadline = null;
-      if (room.spiritWolfPendingPoisonedWolfId && !room.spiritWolfDecisionMade) {
-        room.spiritWolfDecisionMade = true;
-        room.spiritWolfChoseSave = false;
-        const spiritWolfId = getSpiritWolfId(room);
-        appendLogEntry(room, { type: "spirit_wolf_decision", phase: "night", actorId: spiritWolfId, saved: false, timedOut: true });
-        if (spiritWolfId) {
-          ctx.io.to(spiritWolfId).emit("spiritWolfDecisionRecorded", { saved: false });
-        }
-      }
-      room.spiritWolfPendingPoisonedWolfId = null;
+
       finalizeUnmatchedLoveEscapeVote(roomId, room);
       room.daNghichState!.privatePlayerHearts = {};
       room.daNghichState!.privateHeartVisiblePlayerIds = [];
@@ -3423,214 +3599,30 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
       if (!room.gameOver) {
         startDayDiscussion(roomId);
       }
-    } else if (phase === "night") {
-      if (previousPhase === "day") {
-        const currentNightLog = ensureNightLog(room);
-        const hasDayVoteLog = currentNightLog?.entries.some((entry) =>
-          entry.phase === "day" &&
-          (
-            entry.type === "day_vote" ||
-            entry.type === "day_result" ||
-            entry.type === "day_vote_skipped" ||
-            entry.type === "trial_verdict"
-          )
-        );
-        const hadDayVotingState =
-          !!room.dayDeadline ||
-          !!room.dayDiscussionDeadline ||
-          (room.dayVoters || []).length > 0 ||
-          Object.values(room.dayVotes || {}).some(Boolean);
-        if (!hasDayVoteLog && hadDayVotingState) {
-          appendLogEntry(room, { type: "day_vote_skipped", phase: "day" });
-        }
-      }
-      if (room.dayTimer) {
-        clearTimeout(room.dayTimer);
-        room.dayTimer = null;
-      }
-      if (room.dayDiscussionTimer) {
-        clearTimeout(room.dayDiscussionTimer);
-        room.dayDiscussionTimer = null;
-      }
-      room.dayVoters = [];
-      room.dayVotes = {};
-      room.dayLocked = {};
-      room.dayDiscussionDeadline = null;
-      room.dayDeadline = null;
-      room.soiMuState!.namThuTargetId = null;
-      room.soiMuState!.suyThanTargetId = null;
-      ctx.io.to(roomId).emit("dayDiscussionStarted", { deadline: null });
-      clearTrialState(room);
-
-      room.nightCount = (room.nightCount || 0) + 1;
-      resetCoffeeNightState(room);
-      expireUnusedAngelReviveOpportunities(room);
-      const activatedAngelRevives = activateAngelRevivesForNight(room);
-      for (const record of activatedAngelRevives) {
-        const targetNight = (room.nightCount || 1) - 1;
-        if (targetNight > 0) {
-          room.gameLog = room.gameLog || [];
-          let prevNightLog = room.gameLog.find((n) => n.night === targetNight);
-          if (!prevNightLog) {
-            prevNightLog = { night: targetNight, at: Date.now(), entries: [] };
-            room.gameLog.push(prevNightLog);
-          }
-          prevNightLog.entries.push({
-            type: "angel_revive_activated",
-            phase: "day",
-            actorId: record.angelId,
-            targetId: record.targetId,
-            guess: record.guess,
-          });
-        }
-        if (isWolfAlignedPlayer(room, record.targetId)) {
-          ctx.io.in(record.targetId).socketsJoin(`wolves_${roomId}`);
-        }
-        emitAngelPrivateState(ctx, roomId, room, record.angelId);
-        emitAngelPrivateState(ctx, roomId, room, record.targetId);
-      }
-      emitAngelPrivateStateForAll(ctx, roomId, room);
-      emitPublicDayGameLogToRoom(roomId);
-      checkAndEndGame(roomId, "angel_revive_expired");
-      if (room.gameOver) return;
-
-      if (ensureRoomGameRules(room).twoHeartsFirstTwoNights) {
-        if (room.nightCount <= TWO_HEARTS_NIGHT_LIMIT) {
-          if (!room.daNghichState!.sharedHeartsVisible) {
-            initTwoHeartsForParticipants(room);
-          }
-        } else {
-          room.daNghichState!.sharedHeartsVisible = false;
-          room.daNghichState!.playerHearts = {};
-        }
-      } else {
-        room.daNghichState!.sharedHeartsVisible = false;
-        room.daNghichState!.playerHearts = {};
-      }
-
-      ensureNightLog(room);
-
-      const rulesForChief = ensureRoomGameRules(room);
-      if (
-        room.daNghichState!.elementalSelectedBuffId === PROTECTOR_PERMANENT_BUFF_ID &&
-        room.elementalSelectedBuffAppliesNight !== null &&
-        typeof room.elementalSelectedBuffAppliesNight !== "undefined" &&
-        room.elementalSelectedBuffAppliesNight <= (room.nightCount || 0)
-      ) {
-        room.protectorImmortalityPermanent = true;
-      }
-      room.daNghichState!.privatePlayerHearts = {};
-      room.daNghichState!.privateHeartVisiblePlayerIds = [];
-      room.daNghichState!.playerHeartShakeIds = [];
-      room.daNghichState!.villageChiefDyingFramePlayerIds = [];
-      if (
-        rulesForChief.villageChiefKnowsWolfBite &&
-        room.villageChiefPendingWolfDeath &&
-        room.villageChiefPendingWolfDeath.bittenNight < (room.nightCount || 0) &&
-        !(room.deadPlayers || []).includes(room.villageChiefPendingWolfDeath.playerId)
-      ) {
-        const targetId = room.villageChiefPendingWolfDeath.playerId;
-        room.daNghichState!.privatePlayerHearts = room.daNghichState!.privatePlayerHearts || {};
-        room.daNghichState!.privatePlayerHearts[targetId] = 1;
-        room.daNghichState!.privateHeartVisiblePlayerIds = [targetId];
-        room.daNghichState!.playerHeartShakeIds = [targetId];
-      }
-
-      if (room.daNghichState!.spiritWolfWolfAlignedPending && !room.daNghichState!.spiritWolfWolfAligned) {
-        room.daNghichState!.spiritWolfWolfAligned = true;
-        room.daNghichState!.spiritWolfWolfAlignedPending = false;
-        const swid = getSpiritWolfId(room);
-        if (swid) {
-          ctx.io.in(swid).socketsJoin(`wolves_${roomId}`);
-          ctx.io.to(swid).emit("yourRole", room.playerRoles?.[swid] || "Linh sói");
-          broadcastWolvesListSync(roomId);
-        }
-        checkAndEndGame(roomId, "spirit_wolf_aligned_next_night");
-        if (room.gameOver) return;
-      }
-
-
-      const wildWolfId = getWildWolfId(room);
-      room.daNghichState!.wildWolfConvertAvailableTonight =
-        room.wildWolfConvertReadyNextNight === true &&
-        room.wildWolfConvertUsed !== true &&
-        !!wildWolfId &&
-        !(room.deadPlayers || []).includes(wildWolfId);
-      room.wildWolfConvertReadyNextNight = false;
-      room.daNghichState!.wildWolfConvertRequestedTonight = false;
-      room.wildWolfConvertActorId = null;
-      room.wildWolfConvertTargetId = null;
-      emitWildWolfConversionState(roomId, room);
-
-      prepareMerchantNightState(room);
-      if (
-        room.merchantGuardianCarryoverTargetId &&
-        room.merchantGuardianCarryoverNight === (room.nightCount || 0)
-      ) {
-        appendLogEntry(room, {
-          type: "merchant_item_used",
-          phase: "night",
-          itemId: "moth-cocoon",
-          targetId: room.merchantGuardianCarryoverTargetId,
-        });
-        appendPoppyGlassesViewLogs(room, room.merchantGuardianCarryoverTargetId);
-      }
-      emitMerchantCheeseMarks(roomId);
-      ctx.io.to(roomId).emit("roomUpdated", toPublicRoom(room));
-
-      room.wolfBonusBiteThisNight = !!room.wolfExtraBiteNextNight;
-      room.wolfExtraBiteNextNight = false;
-      room.killedTonight = null;
-      room.killedTonightExtra = null;
-
-      if (room.wolfBonusBiteThisNight) {
-        appendLogEntry(room, { type: "bonus_bite", phase: "night" });
-      }
-
-      // Reset night action state.
-      room.lastProtected = room.protectedTonight ?? null;
-      room.protectedTonight = null;
-      room.protectedTonightBy = null;
-      room.protectedTonightAt = null;
-
-      // Emit to guardian players that protection has been reset
-      for (const p of room.players) {
-        if (room.playerRoles?.[p.id] === "Bảo vệ") {
-          ctx.io.to(p.id).emit("guardianProtected", null);
-        }
-      }
-      room.hunterTargetTonight = {};
-      room.elementalTargetTonight = {};
-      room.elementalCorrectGuessPlayerIdsTonight = [];
-      room.elementalBuffVotesTonight = {};
-      room.seerUsedTonight = {};
-      room.seerResultsTonight = {};
-      room.chiefUsedTonight = {};
-      room.witchHealTargetTonight = {};
-      room.witchPoisonTargetTonight = {};
-      room.witchHealTargetAt = {};
-      room.witchPoisonTargetAt = {};
-      room.daNghichState!.wolfVotes = {};
-      room.daNghichState!.wolfVotes2 = {};
-      room.wolfLocked = {};
-      room.daNghichState!.wolfDeadline = null;
-      room.wolfVoteResolvedTonight = false;
-      room.nightActionExtraTimeMsByPlayerId = {};
-      room.nightTurnRemainingMs = null;
-      room.daNghichState!.wolfTurnRemainingMs = null;
-      room.daNghichState!.spiritWolfDecisionRemainingMs = null;
-      room.wolfAttackResolvedAt = null;
-      room.loveEscapeVotesTonight = {};
-      room.loveEscapeVoteAt = {};
-      room.loveEscapeActiveTonight = false;
-      room.loveEscapeActivatedAt = null;
-      emitLoveStateToPair(ctx, roomId, room);
-      emitMerchantPrivateStateForAll(roomId);
-      emitCoffeePrivateStateForAll(roomId);
-
-      // Give the reusable dusk-to-night card transition time to finish before any action timer starts.
-      startNightTurnFlow(roomId, { delayMs: nightTransitionDelayMs });
     }
+  });
+
+  socket.on("scissorReveal", ({ roomId }: { roomId: string }, callback?: SocketActionAck) => {
+    const room = rooms[roomId];
+    if (!room) {
+      callback?.({ ok: false, reason: "room_not_found", message: "Phòng không còn tồn tại." });
+      return;
+    }
+    callback?.(handleScissorReveal(ctx, roomId, room, clientId));
+  });
+
+  socket.on("scissorThrow", ({ roomId, targetId }: { roomId: string; targetId: string }, callback?: SocketActionAck) => {
+    const room = rooms[roomId];
+    if (!room) {
+      callback?.({ ok: false, reason: "room_not_found", message: "Phòng không còn tồn tại." });
+      return;
+    }
+    callback?.(
+      handleScissorThrow(ctx, roomId, room, clientId, targetId, {
+        checkAndEndGame,
+        enterNextNight: (id) => enterNightPhase(id, "day"),
+      }),
+    );
   });
 
   socket.on("dayChooseTarget", ({ roomId, targetId }) => {
@@ -3779,12 +3771,6 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
       return;
     }
 
-    if (room.nightTurnRole === SPIRIT_WOLF_ROLE) {
-      clearNightTurnTimer(room);
-      finishSpiritWolfTurn(roomId, true);
-      return;
-    }
-
     clearNightTurnTimer(room);
     startNightTurnByIndex(roomId, (room.nightTurnIndex ?? 0) + 1);
   });
@@ -3918,12 +3904,11 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
         room.nightTurnPaused = true;
         room.nightTurnRemainingMs = room.nightTurnDeadline ? Math.max(0, room.nightTurnDeadline - now) : null;
         room.daNghichState!.wolfTurnRemainingMs = room.daNghichState!.wolfDeadline ? Math.max(0, room.daNghichState!.wolfDeadline - now) : null;
-        room.daNghichState!.spiritWolfDecisionRemainingMs = room.daNghichState!.spiritWolfDecisionDeadline
-          ? Math.max(0, room.daNghichState!.spiritWolfDecisionDeadline - now)
-          : null;
+
+
+
 
         clearNightTurnTimer(room);
-        clearSpiritWolfDecisionTimer(room);
         if (room.wolfTimer) {
           clearTimeout(room.wolfTimer);
           room.wolfTimer = null;
@@ -3931,7 +3916,6 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
 
         room.nightTurnDeadline = null;
         room.daNghichState!.wolfDeadline = null;
-        room.daNghichState!.spiritWolfDecisionDeadline = null;
 
         ctx.io.to(roomId).emit("roomUpdated", toPublicRoom(room));
         emitHostNightActionProgress(roomId);
@@ -3960,25 +3944,23 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
         room.daNghichState!.wolfDeadline = null;
       }
 
-      const shouldResumeSpiritWolf =
-        room.daNghichState!.spiritWolfDecisionRemainingMs != null &&
-        !!room.spiritWolfPendingPoisonedWolfId &&
-        !room.spiritWolfDecisionMade;
-      if (shouldResumeSpiritWolf) {
-        const spiritRemainingMs = Math.max(0, room.daNghichState!.spiritWolfDecisionRemainingMs ?? 0);
-        if (spiritRemainingMs <= 0) {
-          finishSpiritWolfTurn(roomId, true);
-          return;
-        }
-        room.daNghichState!.spiritWolfDecisionDeadline = now + spiritRemainingMs;
-        emitSpiritWolfDecisionNeeded(roomId);
-        clearSpiritWolfDecisionTimer(room);
-        room.spiritWolfDecisionTimer = setTimeout(() => {
-          finishSpiritWolfTurn(roomId, true);
-        }, spiritRemainingMs);
-      } else {
-        room.daNghichState!.spiritWolfDecisionDeadline = null;
-      }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
       if (room.nightTurnDeadline) {
         const baseDeadline = room.nightTurnDeadline;
@@ -4010,11 +3992,9 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
           clearTimeout(room.wolfTimer);
           room.wolfTimer = null;
         }
-      } else if (room.nightTurnRole === SPIRIT_WOLF_ROLE) {
-        clearSpiritWolfDecisionTimer(room);
-        clearNightTurnTimer(room);
-        room.daNghichState!.spiritWolfDecisionDeadline = null;
-      } else {
+
+
+
         clearNightTurnTimer(room);
       }
 
@@ -4031,16 +4011,16 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
         durationMs: remainingMs,
         initializeVotes: false,
       });
-    } else if (room.nightTurnRole === SPIRIT_WOLF_ROLE) {
-      if (remainingMs <= 0) {
-        finishSpiritWolfTurn(roomId, true);
-        return;
-      }
-      clearNightTurnTimer(room);
-      room.daNghichState!.spiritWolfDecisionDeadline = room.nightTurnDeadline;
-      room.nightTurnTimer = setTimeout(() => {
-        finishSpiritWolfTurn(roomId, true);
-      }, remainingMs);
+
+
+
+
+
+
+
+
+
+
     } else if (remainingMs <= 0) {
       startNightTurnByIndex(roomId, (room.nightTurnIndex ?? 0) + 1);
       return;
@@ -4085,16 +4065,16 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
         room.nightTurnPaused &&
         (
           (isWolfAlignedPlayer(room, targetId) && room.daNghichState!.wolfTurnRemainingMs != null) ||
-          (targetRole === SPIRIT_WOLF_ROLE && room.daNghichState!.spiritWolfDecisionRemainingMs != null) ||
-          (!isWolfAlignedPlayer(room, targetId) && targetRole !== SPIRIT_WOLF_ROLE && room.nightTurnRemainingMs != null)
+
+          (!isWolfAlignedPlayer(room, targetId) && room.nightTurnRemainingMs != null)
         );
       if (!hasActiveDeadline && !canExtendWhilePaused) return;
 
       let baseDeadline = 0;
       if (isWolfAlignedPlayer(room, targetId)) {
         baseDeadline = room.daNghichState!.wolfDeadline ?? Date.now();
-      } else if (targetRole === SPIRIT_WOLF_ROLE) {
-        baseDeadline = room.daNghichState!.spiritWolfDecisionDeadline ?? Date.now();
+
+
       } else {
         baseDeadline = room.nightTurnDeadline ?? Date.now();
         if (targetRole === "Phù thủy" && shouldGrantWitchBonusToPlayer(room, targetId)) {
@@ -4114,17 +4094,6 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
       if (!room.nightTurnPaused) {
         if (isWolfAlignedPlayer(room, targetId) && room.daNghichState!.wolfDeadline && !room.wolfVoteResolvedTonight) {
           rescheduleWolfTimerForCurrentDeadlines(roomId, room);
-        } else if (
-          targetRole === SPIRIT_WOLF_ROLE &&
-          room.daNghichState!.spiritWolfDecisionDeadline &&
-          room.spiritWolfPendingPoisonedWolfId &&
-          !room.spiritWolfDecisionMade
-        ) {
-          const remainingMs = Math.max(0, room.daNghichState!.spiritWolfDecisionDeadline + getNightActionExtraMs(room, targetId) - Date.now());
-          clearSpiritWolfDecisionTimer(room);
-          room.spiritWolfDecisionTimer = setTimeout(() => {
-            finishSpiritWolfTurn(roomId, true);
-          }, remainingMs);
         }
       }
 
@@ -4142,9 +4111,9 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
     const targetRoleInOrder =
       isWolfAlignedPlayer(room, targetId)
         ? "Sói"
-        : targetRole === SPIRIT_WOLF_ROLE
-          ? SPIRIT_WOLF_ROLE
-          : targetRole;
+
+
+        : targetRole;
     const targetRoleIndex = order.indexOf(targetRoleInOrder as NightActionRole);
 
     if (targetRoleIndex >= 0) {
@@ -4156,7 +4125,6 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
         room.nightTurnRemainingMs = Math.max(0, (room.nightTurnRemainingMs ?? 0) + extraMs);
       } else {
         clearNightTurnTimer(room);
-        clearSpiritWolfDecisionTimer(room);
 
         // Give them the full extra 10 seconds to act.
         const durationMs = extraMs;
@@ -4191,7 +4159,7 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
       if (room.nightTurnPaused) {
         if (room.nightTurnRemainingMs != null) room.nightTurnRemainingMs = Math.max(0, room.nightTurnRemainingMs) + extraMs;
         if (room.daNghichState!.wolfTurnRemainingMs != null) room.daNghichState!.wolfTurnRemainingMs = Math.max(0, room.daNghichState!.wolfTurnRemainingMs) + extraMs;
-        if (room.daNghichState!.spiritWolfDecisionRemainingMs != null) room.daNghichState!.spiritWolfDecisionRemainingMs = Math.max(0, room.daNghichState!.spiritWolfDecisionRemainingMs) + extraMs;
+
       } else {
         const now = Date.now();
         if (room.nightTurnDeadline) {
@@ -4200,14 +4168,6 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
         if (room.daNghichState!.wolfDeadline && !room.wolfVoteResolvedTonight) {
           room.daNghichState!.wolfDeadline = Math.max(room.daNghichState!.wolfDeadline, now) + extraMs;
           rescheduleWolfTimerForCurrentDeadlines(roomId, room);
-        }
-        if (room.daNghichState!.spiritWolfDecisionDeadline && room.spiritWolfPendingPoisonedWolfId && !room.spiritWolfDecisionMade) {
-          room.daNghichState!.spiritWolfDecisionDeadline = Math.max(room.daNghichState!.spiritWolfDecisionDeadline, now) + extraMs;
-          const remainingMs = room.daNghichState!.spiritWolfDecisionDeadline - now;
-          clearSpiritWolfDecisionTimer(room);
-          room.spiritWolfDecisionTimer = setTimeout(() => {
-            finishSpiritWolfTurn(roomId, true);
-          }, remainingMs);
         }
       }
     } else {
@@ -4225,19 +4185,18 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
         {
           const role = room.nightTurnRole;
           const index = room.nightTurnIndex ?? 0;
-          if (role === "Linh sói") {
-            room.nightTurnTimer = setTimeout(() => {
-              finishSpiritWolfTurn(roomId, true);
-            }, remainingMs);
-          } else {
-            room.nightTurnTimer = setTimeout(() => {
-              const latest = rooms[roomId];
-              if (!latest) return;
-              if (latest.phase !== "night") return;
-              if (latest.nightTurnRole !== role) return;
-              startNightTurnByIndex(roomId, index + 1);
-            }, remainingMs);
-          }
+
+
+
+
+
+          room.nightTurnTimer = setTimeout(() => {
+            const latest = rooms[roomId];
+            if (!latest) return;
+            if (latest.phase !== "night") return;
+            if (latest.nightTurnRole !== role) return;
+            startNightTurnByIndex(roomId, index + 1);
+          }, remainingMs);
         }
       }
     }
@@ -5293,11 +5252,13 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
     const actualIsWolf =
       isLovePairMemberAwayAt(room, targetId, actionAt)
         ? false
-        : roleOfTarget === "Kẻ bị nguyền"
-          ? true
-          : isWolfAlignedPlayer(room, targetId)
+        : roleOfTarget === MIRROR_WOLF_ROLE
+          ? false
+          : roleOfTarget === "Kẻ bị nguyền"
             ? true
-            : isWolfRole(roleOfTarget);
+            : isWolfAlignedPlayer(room, targetId)
+              ? true
+              : isWolfRole(roleOfTarget);
 
     const isWolf = seerBlockedByCloak ? false : actualIsWolf;
     room.seerResultsTonight = room.seerResultsTonight || {};
@@ -5742,54 +5703,17 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
     emitHostNightActionProgress(roomId);
 
     const targetRole = room.playerRoles?.[targetId];
-    if (
-      isWolfRole(targetRole) &&
-      isSpiritWolfAlive(room) &&
-      !room.spiritWolfDecisionMade &&
-      !room.spiritWolfPendingPoisonedWolfId
-    ) {
-      room.spiritWolfPendingPoisonedWolfId = targetId;
-      startSpiritWolfDecisionWindow(roomId);
-    }
+
+
+
+
+
+
+
+
+
   });
 
-  socket.on("spiritWolfDecide", ({ roomId, save }) => {
-    const room = rooms[roomId];
-    if (!room) return;
-    if (room.gameOver) return;
-    if (room.phase !== "night") return;
-    if (!canPerformNightRoleAction(room, clientId, "Linh sói")) return;
-    if (room.playerRoles?.[clientId] !== SPIRIT_WOLF_ROLE) return;
-    if (!canPlayerActAtNight(room, clientId)) return;
-
-    const pendingTargetId = room.spiritWolfPendingPoisonedWolfId;
-    if (!pendingTargetId) return;
-    if (room.spiritWolfDecisionMade) return;
-
-    room.spiritWolfDecisionMade = true;
-    room.spiritWolfChoseSave = !!save;
-    if (!save) {
-      room.daNghichState!.spiritWolfWolfAlignedPending = true;
-    }
-
-    if (save) {
-      room.witchPoisonTargetTonight = room.witchPoisonTargetTonight || {};
-      for (const wid of getWitches(room)) {
-        if (room.witchPoisonTargetTonight[wid] === pendingTargetId) {
-          room.witchPoisonTargetTonight[wid] = null;
-          if (room.witchPoisonTargetAt) {
-            delete room.witchPoisonTargetAt[wid];
-          }
-        }
-      }
-    }
-
-    ctx.io.to(clientId).emit("spiritWolfDecisionRecorded", { saved: !!save });
-
-    appendLogEntry(room, { type: "spirit_wolf_decision", phase: "night", actorId: clientId, saved: !!save });
-
-    finishSpiritWolfTurn(roomId, false);
-  });
 
   socket.on("wildWolfToggleConversion", ({ roomId, active, targetId }) => {
     const room = rooms[roomId];
@@ -5832,6 +5756,7 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
     if (!room) return;
     if (room.gameOver) return;
     if (!isWolfAlignedPlayer(room, clientId)) return;
+    if (isOnlyMirrorWolfAlive(room)) return;
     if (!canPlayerActAtNight(room, clientId)) return;
     if (room.phase !== "night") return;
     if (!canPerformNightRoleAction(room, clientId, "Sói")) return;
@@ -5867,6 +5792,7 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
     if (!room) return;
     if (room.gameOver) return;
     if (!isWolfAlignedPlayer(room, clientId)) return;
+    if (isOnlyMirrorWolfAlive(room)) return;
     if (room.phase !== "night") return;
     if (!canPlayerActAtNight(room, clientId)) return;
     if (!canPerformNightRoleAction(room, clientId, "Sói")) return;
@@ -5916,6 +5842,10 @@ export function registerSocketHandlers(params: RegisterSocketHandlersParams) {
     }
     if (!isWolfAlignedPlayer(room, clientId) || !canPerformNightRoleAction(room, clientId, "Sói")) {
       callback?.({ ok: false, reason: "not_allowed", message: "Bạn không còn quyền khóa lựa chọn này." });
+      return;
+    }
+    if (isOnlyMirrorWolfAlive(room)) {
+      callback?.({ ok: false, reason: "not_allowed", message: "Sói gương là con sói cuối cùng nên không thể vote cắn hay cắn nữa." });
       return;
     }
 

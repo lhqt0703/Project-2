@@ -33,7 +33,6 @@ function getPortraitSrc(role: string | null | undefined, _gameMode?: string) {
   if (targetName === "thợ săn") targetName = "thợ săn";
   if (targetName === "trưởng làng") targetName = "trưởng làng";
   if (targetName === "bán sói") targetName = "bán sói";
-  if (targetName === "linh sói") targetName = "linh sói";
   if (targetName === "kẻ bị nguyền") targetName = "kẻ bị nguyền";
   if (targetName === "tay buôn" || targetName === "ariana") targetName = "tay buôn";
   if (targetName === "thần tình yêu" || targetName === "cupid") targetName = "thần tình yêu";

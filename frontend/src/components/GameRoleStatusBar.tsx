@@ -374,7 +374,7 @@ export const GameRoleStatusBar: React.FC<GameRoleStatusBarProps> = ({
             )}
 
             {setIsNightInfoVisible && (() => {
-              const isEyeOpen = phase === "night" && isNightInfoVisible;
+              const isEyeOpen = (phase === "night" || showEyeIcon) && isNightInfoVisible;
               return (
                 <div style={{
                   transition: "max-width 0.4s ease, opacity 0.4s ease, transform 0.4s ease",

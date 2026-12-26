@@ -1,19 +1,7 @@
 import { io } from "socket.io-client";
 
-declare global {
-  interface Window {
-    __werewolfSocketLog?: Array<{
-      at: string;
-      direction: "in" | "out";
-      event: string;
-      args: unknown[];
-    }>;
-  }
-}
-
 const CLIENT_ID_STORAGE_KEY = "werewolfClientId";
 const DEV_CLIENT_ID_SESSION_KEY = "werewolfDevClientId";
-const SOCKET_LOG_LIMIT = 300;
 
 function getDevClientIdOverride() {
   try {
@@ -190,24 +178,6 @@ export function startRoomRecovery(roomId: string, onRecovered?: () => void, onFa
   };
 }
 
-function cloneForSocketLog(value: unknown) {
-  try {
-    return JSON.parse(JSON.stringify(value));
-  } catch {
-    return String(value);
-  }
-}
-
-function recordSocketLog(direction: "in" | "out", event: string, args: unknown[]) {
-  const next = {
-    at: new Date().toISOString(),
-    direction,
-    event,
-    args: args.map(cloneForSocketLog),
-  };
-  window.__werewolfSocketLog = [...(window.__werewolfSocketLog || []), next].slice(-SOCKET_LOG_LIMIT);
-}
-
 let hasDevPlayer = false;
 
 socket.onAny((event, ...args) => {
@@ -219,14 +189,12 @@ socket.onAny((event, ...args) => {
     }
   }
 
-  recordSocketLog("in", event, args);
   if (hasDevPlayer) {
     console.log(`%c[Socket IN] ${event}`, "color: #10b981; font-weight: bold", args);
   }
 });
 
 (socket as any).onAnyOutgoing?.((event: string, ...args: unknown[]) => {
-  recordSocketLog("out", event, args);
   if (hasDevPlayer) {
     console.log(`%c[Socket OUT] ${event}`, "color: #3b82f6; font-weight: bold", args);
   }

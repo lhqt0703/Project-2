@@ -13,8 +13,8 @@ const ROLE_IMAGE_ALIASES: Record<string, string> = {
 
 const BLANK_ROLE_NAMES = new Set(["dân làng nguyên tố"]);
 const NO_DARK_OVERLAY_ROLE_NAMES = new Set(["tiên tri", "phù thủy", "thợ săn"]);
-const WOLF_ROLE_NAMES = new Set(["sói", "sói con", "sói dại"]);
-const HYBRID_ROLE_NAMES = new Set(["bán sói", "linh sói", "tay buôn", "thiên sứ", "song trùng"]);
+const WOLF_ROLE_NAMES = new Set(["sói", "sói con", "sói dại", "sói gương", "sói đầu đàn"]);
+const HYBRID_ROLE_NAMES = new Set(["bán sói", "tay buôn", "thiên sứ", "song trùng"]);
 export const VILLAGER_BACKGROUND_ASSET = "Nền dân";
 export const WOLF_BACKGROUND_ASSET = "Nền sói";
 export const HYBRID_BACKGROUND_ASSET = "Nền lai";

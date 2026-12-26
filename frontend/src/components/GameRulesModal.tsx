@@ -8,7 +8,6 @@ const NIGHT_ACTION_ROLE_LABELS: Record<NightActionOrderRole, string> = {
   "Bảo vệ": "Bảo vệ",
   "Hộ nhân": "Hộ nhân",
   "Phù thủy": "Phù thủy",
-  "Linh sói": "Linh sói",
   "Thợ săn": "Thợ săn",
   "Tiên tri": "Tiên tri",
   "Thần tình yêu": "Thần tình yêu",

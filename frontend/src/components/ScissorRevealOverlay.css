@@ -1,0 +1,44 @@
+.scissor-reveal-overlay {
+  position: fixed;
+  bottom: 0;
+  max-width: min(50vw, 360px);
+  pointer-events: none;
+  user-select: none;
+  z-index: 29;
+  opacity: 0;
+  transform: translateY(100%);
+  transition: transform 600ms cubic-bezier(0.16, 1, 0.3, 1), opacity 320ms ease;
+}
+
+.scissor-reveal-overlay.is-entered {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.scissor-reveal-overlay.is-self {
+  right: 0;
+}
+
+.scissor-reveal-overlay.is-other {
+  left: 0;
+}
+
+.scissor-reveal-overlay__img {
+  display: block;
+  width: auto;
+  height: 100%;
+  max-width: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  filter: drop-shadow(0 0 18px rgba(244, 63, 94, 0.35));
+}
+
+.scissor-reveal-overlay.is-self .scissor-reveal-overlay__img {
+  object-position: right bottom;
+}
+
+.scissor-reveal-overlay.is-other .scissor-reveal-overlay__img {
+  object-position: left bottom;
+  transform: scaleX(-1);
+}

@@ -66,7 +66,7 @@ export default function Game() {
           { playerId: "P7", x: 0.415, y: 0.7 },
           { playerId: "P8", x: 0.585, y: 0.7 },
         ],
-        roles: ["Sói Dại", "Tiên tri", "Phù thủy", "Bảo vệ", "Thợ săn", "Thần tình yêu", "Dân làng", "Sói thường"],
+        roles: ["Sói Dại", "Tiên tri", "Phù thủy", "Bảo vệ", "Thợ săn", "Kéo thủ", "Thần tình yêu", "Dân làng", "Sói thường"],
         phase: roomId === "mock-dusk" ? "dusk" : "night",
         nightTransitionEndsAt: isDebugNightTransition ? Date.now() + 3_900 : null,
         nightCount: isDebugHeartExplosion ? 2 : 1,

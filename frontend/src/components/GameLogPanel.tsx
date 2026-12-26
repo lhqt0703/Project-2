@@ -397,6 +397,12 @@ function getEliminationCauseText(
     if (cause.type === "hunter_shot") {
       return "Thợ săn đã bắn trúng";
     }
+    if (cause.type === "scissor_throw") {
+      return "Kéo thủ phóng kéo trúng";
+    }
+    if (cause.type === "scissor_backlash") {
+      return "Bị chiếc kéo phóng ngược lại do chọn nhầm người không phải phe Sói";
+    }
     if (cause.type === "song_trung_rob") {
       return "Bị Song Trùng cướp vai trò";
     }
@@ -837,6 +843,7 @@ function LogEntryLine({
     if (causeTypes.has("trial_verdict") && entry.type === "trial_verdict" && entry.targetId === f.targetId) return true;
     if (causeTypes.has("witch_poison") && entry.type === "witch_poison" && entry.targetId === f.targetId) return true;
     if (causeTypes.has("hunter_shot") && entry.type === "hunter_shot" && entry.targetId === f.targetId) return true;
+    if ((causeTypes.has("scissor_throw") || causeTypes.has("scissor_backlash")) && entry.type === "scissor_throw" && (entry.targetId === f.targetId || entry.actorId === f.targetId)) return true;
     if (causeTypes.has("love_link") && entry.type === "love_link_death" && entry.targetId === f.targetId) return true;
     return false;
   };
@@ -1256,6 +1263,26 @@ function LogEntryLine({
       return (
         <LogItem emoji="👑" style={lineStyle}>
           <RoleSpan playerId={entry.targetId} rolesByPlayerId={rolesByPlayerId} playerNamesById={playerNamesById} displayMode="player" popupMode="none" onEliminationFocusChange={onEliminationFocusChange} onHighlightPlayer={onHighlightPlayer} /> lộ diện bản thân là Trưởng Làng và tiếp tục sống
+        </LogItem>
+      );
+
+    case "scissor_reveal":
+      return (
+        <LogItem emoji="✂️" style={lineStyle}>
+          <RoleSpan playerId={entry.actorId} rolesByPlayerId={rolesByPlayerId} playerNamesById={playerNamesById} displayMode="player" popupMode="none" onEliminationFocusChange={onEliminationFocusChange} onHighlightPlayer={onHighlightPlayer} /> đã rút kéo ra và lộ diện bản thân là Kéo thủ
+        </LogItem>
+      );
+
+    case "scissor_throw":
+      return (
+        <LogItem emoji="✂️" style={lineStyle}>
+          Kéo thủ{" "}
+          <RoleSpan playerId={entry.actorId} rolesByPlayerId={rolesByPlayerId} playerNamesById={playerNamesById} displayMode="player" popupMode="none" secondaryHighlightIds={[entry.targetId]} onEliminationFocusChange={onEliminationFocusChange} onHighlightPlayer={onHighlightPlayer} />{" "}
+          đã phóng kéo vào{" "}
+          <RoleSpan playerId={entry.targetId} rolesByPlayerId={rolesByPlayerId} playerNamesById={playerNamesById} displayMode={getTargetDisplayMode(entry.targetId)} popupMode="none" secondaryHighlightIds={[entry.actorId]} onEliminationFocusChange={onEliminationFocusChange} onHighlightPlayer={onHighlightPlayer} />
+          {entry.targetIsWolf
+            ? " (trúng phe Sói — ngày kết thúc ngay lập tức)"
+            : " (không phải phe Sói — kéo quay ngược đâm trúng Kéo thủ)"}
         </LogItem>
       );
 
@@ -1728,25 +1755,6 @@ function LogEntryLine({
         <LogItem emoji="💔" style={lineStyle}>
           <RoleSpan playerId={entry.targetId} rolesByPlayerId={rolesByPlayerId} playerNamesById={playerNamesById} displayMode="player" popupMode="none" secondaryHighlightIds={[entry.sourceId]} onEliminationFocusChange={onEliminationFocusChange} onHighlightPlayer={onHighlightPlayer} /> chết theo vì{" "}
           <RoleSpan playerId={entry.sourceId} rolesByPlayerId={rolesByPlayerId} playerNamesById={playerNamesById} displayMode="player" popupMode="none" secondaryHighlightIds={[entry.targetId]} onEliminationFocusChange={onEliminationFocusChange} onHighlightPlayer={onHighlightPlayer} /> đã chết
-        </LogItem>
-      );
-    }
-
-    case "spirit_wolf_decision": {
-      const isPlayerView = !isHost && !gameEnded;
-      if (isPlayerView && myPlayerId) {
-        return (
-          <LogItem emoji="🐺" style={lineStyle}>
-            Đã quyết định: <span style={{ fontWeight: 600 }}>{entry.saved ? "CỨU" : "KHÔNG CỨU"}</span>
-          </LogItem>
-        );
-      }
-      return (
-        <LogItem emoji="🐺" style={lineStyle}>
-          {entry.actorId ? <RoleSpan playerId={entry.actorId} rolesByPlayerId={rolesByPlayerId} playerNamesById={playerNamesById} displayMode={getDayLogDisplayMode("player-role")} popupMode="none" onEliminationFocusChange={onEliminationFocusChange} onHighlightPlayer={onHighlightPlayer} /> : "Linh sói"} quyết định: <span style={{ fontWeight: 600 }}>{entry.saved ? "CỨU" : "KHÔNG CỨU"}</span>
-          {entry.timedOut ? (
-            <TimeoutBadge message="Quá thời gian chờ thực hiện hành động" />
-          ) : null}
         </LogItem>
       );
     }

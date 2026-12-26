@@ -163,8 +163,6 @@ export interface CoTyPhuState {
 export interface DaNghichState {
   banSoiWolfAligned?: boolean;
   banSoiWolfAlignedPending?: boolean;
-  spiritWolfWolfAligned?: boolean;
-  spiritWolfWolfAlignedPending?: boolean;
   wildWolfConvertAvailableTonight?: boolean;
   wildWolfConvertRequestedTonight?: boolean;
   wildWolfConvertedSelf?: boolean;
@@ -178,9 +176,7 @@ export interface DaNghichState {
   privatePlayerHearts?: Record<string, number>;
   wolfVotes?: Record<string, string | null>;
   wolfVotes2?: Record<string, string | null>;
-  spiritWolfDecisionDeadline?: number | null;
   wolfTurnRemainingMs?: number | null;
-  spiritWolfDecisionRemainingMs?: number | null;
   elementalPendingBuffVote?: boolean;
   elementalBuffQuickMode?: boolean;
   elementalSelectedBuffId?: ElementalBuffId | null;
@@ -189,6 +185,13 @@ export interface DaNghichState {
   songTrungChoices?: Array<{ playerId: string; night: number; targetId: string | null }>;
   songTrungVictimId?: string | null;
   wolves?: string[];
+}
+
+export interface ScissorMasterState {
+  activeActorId: string | null;
+  revealedPlayerIds: string[];
+  usedPlayerIds: string[];
+  nightTransitionDeadline: number | null;
 }
 
 export interface RoomData {
@@ -220,6 +223,7 @@ export interface RoomData {
   gameRules?: RoomGameRules;
   pendingGameRules?: RoomGameRules;
   publicRevealedRolesByPlayerId?: Record<string, string>;
+  scissorState?: ScissorMasterState;
   deadPlayers?: string[];
   nightCount?: number;
   nightTurnIndex?: number;

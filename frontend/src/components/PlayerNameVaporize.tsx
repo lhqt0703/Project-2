@@ -50,9 +50,25 @@ export default function PlayerNameVaporize({
   const hasVaporizedRef = useRef(isDead);
 
   useEffect(() => {
+    const canvas = canvasRef.current;
+    const context = canvas?.getContext("2d");
+
     if (!isDead) {
       hasVaporizedRef.current = false;
       wasActiveRef.current = active;
+      if (canvas) {
+        context?.clearRect(0, 0, canvas.width, canvas.height);
+        canvas.style.visibility = "hidden";
+      }
+      return;
+    }
+
+    if (!active) {
+      wasActiveRef.current = false;
+      if (canvas) {
+        context?.clearRect(0, 0, canvas.width, canvas.height);
+        canvas.style.visibility = "hidden";
+      }
       return;
     }
 
@@ -62,8 +78,6 @@ export default function PlayerNameVaporize({
 
     hasVaporizedRef.current = true;
 
-    const canvas = canvasRef.current;
-    const context = canvas?.getContext("2d");
     if (!canvas || !context || !text) return;
 
     const dpr = Math.min(2, window.devicePixelRatio || 1);

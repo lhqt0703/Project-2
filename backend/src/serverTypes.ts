@@ -1,4 +1,4 @@
-import { ELEMENTAL_GROUP_ROLE, type ElementalBuffId, type ElementalRole } from "./elemental.js";
+﻿import { ELEMENTAL_GROUP_ROLE, type ElementalBuffId, type ElementalRole } from "./elemental.js";
 import type { MerchantDecision, MerchantItemId, MerchantItemRecord, MerchantTradeOffer, MerchantTradeResult } from "./merchant.js";
 import { PROTECTOR_ROLE } from "./specialRoles.js";
 
@@ -57,7 +57,7 @@ export interface CoffeeRoleState {
   wolfStunPersistent: boolean;
 }
 
-export type NightActionRole = "Sói" | "Bảo vệ" | typeof PROTECTOR_ROLE | "Linh Miêu" | "Phù thủy" | "Linh sói" | "Thợ săn" | "Tiên tri" | "Thần tình yêu" | "Kẻ bị nguyền" | "Tay Buôn" | "Bác sĩ ung thư" | "Nam Thư" | "Đàn bà" | "Suy Thận" | ElementalRole | "Độc thủ" | "Gián điệp" | "Nhà sư" | "Thầy bói" | "Ác Quỷ" | "Thợ giặt" | "Thủ thư" | "Điều tra viên" | "Nuôi quạ" | "Diệt quỷ" | "Trưởng làng" | "Song Trùng" | "Người pha cà phê" | CoffeeHerbRole;
+export type NightActionRole = "Sói" | "Bảo vệ" | typeof PROTECTOR_ROLE | "Linh Miêu" | "Phù thủy" | "Thợ săn" | "Tiên tri" | "Thần tình yêu" | "Kẻ bị nguyền" | "Tay Buôn" | "Bác sĩ ung thư" | "Nam Thư" | "Đàn bà" | "Suy Thận" | ElementalRole | "Trưởng làng" | "Song Trùng" | "Người pha cà phê" | CoffeeHerbRole;
 
 export type NightActionOrderRole = NightActionRole | typeof ELEMENTAL_GROUP_ROLE;
 
@@ -138,8 +138,6 @@ export interface CoTyPhuState {
 export interface DaNghichState {
   banSoiWolfAligned?: boolean;
   banSoiWolfAlignedPending?: boolean;
-  spiritWolfWolfAligned?: boolean;
-  spiritWolfWolfAlignedPending?: boolean;
   wildWolfConvertAvailableTonight?: boolean;
   wildWolfConvertRequestedTonight?: boolean;
   wildWolfConvertedSelf?: boolean;
@@ -153,9 +151,7 @@ export interface DaNghichState {
   privatePlayerHearts?: Record<string, number>;
   wolfVotes?: Record<string, string | null>;
   wolfVotes2?: Record<string, string | null>;
-  spiritWolfDecisionDeadline?: number | null;
   wolfTurnRemainingMs?: number | null;
-  spiritWolfDecisionRemainingMs?: number | null;
   elementalPendingBuffVote?: boolean;
   elementalBuffQuickMode?: boolean;
   elementalSelectedBuffId?: any; // ElementalBuffId | null
@@ -164,6 +160,13 @@ export interface DaNghichState {
   songTrungChoices?: Array<{ playerId: string; night: number; targetId: string | null }>;
   songTrungVictimId?: string | null;
   wolves?: string[];
+}
+
+export interface ScissorMasterState {
+  activeActorId: string | null;
+  revealedPlayerIds: string[];
+  usedPlayerIds: string[];
+  nightTransitionDeadline: number | null;
 }
 
 export interface Room {
@@ -273,11 +276,6 @@ export interface Room {
   winner?: "wolves" | "villagers" | "lovers" | "linh_mieu" | "nobody" | undefined;
   gameRules?: RoomGameRules;
   pendingGameRules?: RoomGameRules;
-  spiritWolfId?: string | null;
-  spiritWolfDecisionMade?: boolean;
-  spiritWolfChoseSave?: boolean;
-  spiritWolfPendingPoisonedWolfId?: string | null;
-  spiritWolfDecisionTimer?: NodeJS.Timeout | null;
   banSoiId?: string | null;
   wildWolfId?: string | null;
   wildWolfConvertReadyNextNight?: boolean;
@@ -333,6 +331,9 @@ export interface Room {
   songTrungFoundByVictim?: boolean;
   songTrungVictimSearchUsedTonight?: Record<string, string | null>;
   coffeeRoleState?: CoffeeRoleState;
+  scissorState?: ScissorMasterState;
+  scissorTransitionTimer?: NodeJS.Timeout | null;
+  scissorNightTimer?: NodeJS.Timeout | null;
 }
 
 const DEFAULT_ROOM_GAME_RULES: RoomGameRules = {
@@ -346,7 +347,7 @@ const DEFAULT_ROOM_GAME_RULES: RoomGameRules = {
   trialInteractionSelectionLimit: 2,
   nonWolfNightActionDurationSec: 20,
   wolfNightActionDurationSec: 20,
-  nightActionOrder: ["Thần tình yêu", "Song Trùng", "Người pha cà phê", "Linh Chi", "Đông Trùng", "Tay Buôn", ELEMENTAL_GROUP_ROLE, "Linh Miêu", "Sói", "Bảo vệ", PROTECTOR_ROLE, "Phù thủy", "Linh sói", "Thợ săn", "Tiên tri", "Kẻ bị nguyền", "Trưởng làng"],
+  nightActionOrder: ["Thần tình yêu", "Song Trùng", "Người pha cà phê", "Linh Chi", "Đông Trùng", "Tay Buôn", ELEMENTAL_GROUP_ROLE, "Linh Miêu", "Sói", "Bảo vệ", PROTECTOR_ROLE, "Phù thủy", "Thợ săn", "Tiên tri", "Kẻ bị nguyền", "Trưởng làng"],
   banSoiBecomeWolfEvenIfHealed: false,
   loveCanChoosePartnerFirstTwoNights: false,
   villageChiefKnowsWolfBite: true,
@@ -570,7 +571,9 @@ export type EliminationCause =
   | { type: "nam_thu_smile" }
   | { type: "suy_than_pee" }
   | { type: "song_trung_rob" }
-  | { type: "linh_mieu_curse"; actorId: string };
+  | { type: "linh_mieu_curse"; actorId: string }
+  | { type: "scissor_throw"; actorId: string }
+  | { type: "scissor_backlash" };
 
 export type GameLogEntry =
   | { type: "custom_log"; phase: GameLogEntryPhase; message: string; timestamp?: number }
@@ -611,7 +614,6 @@ export type GameLogEntry =
   | { type: "love_escape_missed"; phase: GameLogEntryPhase; actorId: string; partnerId: string }
   | { type: "love_escape"; phase: GameLogEntryPhase; targetIds: string[] }
   | { type: "love_link_death"; phase: GameLogEntryPhase; sourceId: string; targetId: string }
-  | { type: "spirit_wolf_decision"; phase: GameLogEntryPhase; actorId?: string | null; saved: boolean; timedOut?: boolean }
   | { type: "ban_soi_aligned"; phase: GameLogEntryPhase; targetId: string }
   | { type: "wild_wolf_conversion"; phase: GameLogEntryPhase; actorId: string | null; targetId: string | null; success: boolean; previousTargetRole?: string | null; savedByGuardian?: boolean; savedByWitch?: boolean; reason?: "saved" | "no_target" }
   | { type: "saved_by_guardian"; phase: GameLogEntryPhase; targetIds: string[]; actorId?: string | null }
@@ -643,7 +645,9 @@ export type GameLogEntry =
   }
   | { type: "coffee_herb_search"; phase: GameLogEntryPhase; actorId: string; targetId: string; herbRole: CoffeeHerbRole }
   | { type: "soi_mu_wolf_inactive_choose"; phase: GameLogEntryPhase; actorId: string; targetId: string; wolfLabel: string; activeWolfLabel: string }
-  | { type: "soi_mu_ariana_trade"; phase: GameLogEntryPhase; actorId: string; targetId: string; actorThumb: "up" | "down"; targetThumb: "up" | "down" | null };
+  | { type: "soi_mu_ariana_trade"; phase: GameLogEntryPhase; actorId: string; targetId: string; actorThumb: "up" | "down"; targetThumb: "up" | "down" | null }
+  | { type: "scissor_reveal"; phase: GameLogEntryPhase; actorId: string }
+  | { type: "scissor_throw"; phase: GameLogEntryPhase; actorId: string; targetId: string; targetIsWolf: boolean; backlash: boolean };
 
 export type GameLogNight = {
   night: number;

@@ -19,10 +19,10 @@ import {
   ensureWitchState,
   getActiveWolves,
   getAlivePlayerIds,
-  getSpiritWolfId,
   getWitches,
   canPlayerActAtNight,
   isWolfAlignedPlayer,
+  isOnlyMirrorWolfAlive,
 } from "./roomState.js";
 import { LOVE_ROLE, emitLoveStateToPlayer, isLovePairMemberAwayAt, isLovePartnerChoiceNight, getLovePairIds, isLovePairMember } from "./love.js";
 import {
@@ -96,7 +96,8 @@ export function toPublicRoom(room: Room) {
     trialDefenseTimer: _trialDefenseTimer,
     trialVerdictTimer: _trialVerdictTimer,
     nightTurnTimer: _nightTurnTimer,
-    spiritWolfDecisionTimer: _spiritWolfDecisionTimer,
+    scissorTransitionTimer: _scissorTransitionTimer,
+    scissorNightTimer: _scissorNightTimer,
     pendingRoleAssignments: _pendingRoleAssignments,
     pendingRoleBlocks: _pendingRoleBlocks,
     wildWolfId: _wildWolfId,
@@ -108,7 +109,6 @@ export function toPublicRoom(room: Room) {
     killedTonightExtra: _killedTonightExtra,
     protectedTonight: _protectedTonight,
     lastProtected: _lastProtected,
-    spiritWolfPendingPoisonedWolfId: _spiritWolfPendingPoisonedWolfId,
     wildWolfConvertedPlayerIds: _wildWolfConvertedPlayerIds,
     hunterShotPlayerIds: _hunterShotPlayerIds,
     elementalTargetTonight: _elementalTargetTonight,
@@ -288,11 +288,6 @@ export function getHostNightActionProgressByPlayerId(room: Room): Record<string,
       if (!wolfDeadline) return null;
       return wolfDeadline + getNightActionExtraMs(playerId);
     }
-    if (role === "Linh sói") {
-      const spiritDeadline = room.daNghichState!.spiritWolfDecisionDeadline ?? null;
-      if (!spiritDeadline) return null;
-      return spiritDeadline + getNightActionExtraMs(playerId);
-    }
     const baseDeadline = room.nightTurnDeadline ?? null;
     if (!baseDeadline) return null;
     let deadline = baseDeadline + getNightActionExtraMs(playerId);
@@ -360,11 +355,6 @@ export function getHostNightActionProgressByPlayerId(room: Room): Record<string,
       continue;
     }
 
-    if (role === "Linh sói") {
-      if (!room.spiritWolfPendingPoisonedWolfId && !room.daNghichState!.spiritWolfDecisionDeadline) continue;
-      setProgress(playerId, room.spiritWolfDecisionMade ? "done" : "pending", role);
-      continue;
-    }
 
     if (role === "Thợ săn") {
       setProgress(playerId, room.hunterTargetTonight?.[playerId] ? "done" : "pending", role);
@@ -705,25 +695,6 @@ export function emitWitchPotions(roomId: string, witchId: string) {
   ctx.io.to(witchId).emit("witchPotionsUpdated", room.witchPotions![witchId]);
 }
 
-export function emitSpiritWolfDecisionNeeded(roomId: string) {
-  const ctx = getServerContext();
-  if (!ctx) return;
-  const room = ctx.rooms[roomId];
-  if (!room) return;
-  if (room.gameOver) return;
-  const swid = getSpiritWolfId(room);
-  if (!swid) return;
-  if ((room.deadPlayers || []).includes(swid)) return;
-  if (room.spiritWolfDecisionMade) return;
-  const targetId = room.spiritWolfPendingPoisonedWolfId;
-  if (!targetId) return;
-  if ((room.deadPlayers || []).includes(targetId)) return;
-  const deadline = room.nightTurnPaused ? null : room.daNghichState!.spiritWolfDecisionDeadline ?? room.nightTurnDeadline ?? null;
-  ctx.io.to(swid).emit("spiritWolfDecisionNeeded", {
-    targetId,
-    deadline,
-  });
-}
 
 function sanitizeMerchantTradeForPlayer(room: Room, playerId: string) {
   const offers = Object.values(room.merchantTradeOffersTonight || {});
@@ -862,7 +833,8 @@ export function syncPrivateRoleStateForSocket(
       wolfBadgeRolesByPlayerId: Object.fromEntries(wolves.map((w) => [w.id, room.playerRoles?.[w.id] || "Sói"])),
       rolesBeforeConversion: room.rolesBeforeConversion || {},
     });
-    if (room.phase === "night" && room.merchantWolfBiteDisabledTonight) {
+    const wolfBiteDisabled = !!room.merchantWolfBiteDisabledTonight || isOnlyMirrorWolfAlive(room);
+    if (room.phase === "night" && wolfBiteDisabled) {
       socket.emit("wolfPhaseStarted", {
         wolves: wolves.map((w) => w.id),
         activeWolves: [],
@@ -875,9 +847,7 @@ export function syncPrivateRoleStateForSocket(
         wildWolfConvertAvailable: false,
         wildWolfConvertRequested: false,
       });
-    }
-    const wolfPhaseActive = room.phase === "night";
-    if (wolfPhaseActive) {
+    } else if (room.phase === "night") {
       socket.emit("wolfPhaseStarted", {
         wolves: wolves.map((w) => w.id),
         activeWolves: getActiveWolves(room),

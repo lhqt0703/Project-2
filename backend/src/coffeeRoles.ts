@@ -17,7 +17,6 @@ export const COFFEE_HERB_ROLES: readonly CoffeeHerbRole[] = [LINH_CHI_ROLE, DONG
 const SECONDARY_INELIGIBLE_ROLES = new Set([
   COFFEE_MAKER_ROLE,
   "Bán sói",
-  "Linh sói",
   "Tay Buôn",
   "Thiên Sứ",
   "Song Trùng",

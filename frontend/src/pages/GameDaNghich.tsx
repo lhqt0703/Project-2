@@ -18,7 +18,6 @@ import { useProtectorRole } from "./gameRoles/useProtectorRole";
 import { useGameSocketSync } from "./gameRoles/useGameSocketSync";
 import { useWitchRole } from "./gameRoles/useWitchRole";
 import { useHunterRole } from "./gameRoles/useHunterRole";
-import { useSpiritWolfRole } from "./gameRoles/useSpiritWolfRole";
 import { useDayVoteRole } from "./gameRoles/useDayVoteRole";
 import { useElementalRole } from "./gameRoles/useElementalRole";
 import { useLoveRole } from "./gameRoles/useLoveRole";
@@ -28,7 +27,14 @@ import { useAngelRole } from "./gameRoles/useAngelRole";
 import { useSongTrungRole } from "./gameRoles/useSongTrungRole";
 import { useSongTrungRobbedRole } from "./gameRoles/useSongTrungRobbedRole";
 import { useCoffeeRoles } from "./gameRoles/useCoffeeRoles";
+import { useScissorMasterRole } from "./gameRoles/useScissorMasterRole";
 import { useMock8Test } from "./gameRoles/useMock8Test";
+import ScissorRevealOverlay from "../components/ScissorRevealOverlay";
+import {
+  SCISSOR_ANIM_BACKLASH_TOTAL_MS,
+  SCISSOR_ANIM_HIT_MS,
+} from "../components/PlayerShotEffect";
+import scissorAsset from "../assets/kéo.avif";
 import { PhaseTextMorph } from "../components/PhaseTextMorph";
 import { ScoreboardModal } from "../components/ScoreboardModal";
 import RoleCard3D from "../components/RoleCard3D";
@@ -57,7 +63,7 @@ import { preloadImages } from "../utils/preloadImages";
 import { getRolePortraitSrc, HYBRID_BACKGROUND_ASSET } from "../utils/rolePortraitAssets";
 
 
-const WOLF_TEAM_REVEAL_ROLES = new Set(["Sói", "Sói con", "Sói Dại", "Bán sói"]);
+const WOLF_TEAM_REVEAL_ROLES = new Set(["Sói", "Sói con", "Sói Dại", "Sói gương", "Sói đầu đàn", "Bán sói"]);
 const INTRO_WHITEOUT_COMPANION_ROLES = new Set([
   "hộ nhân",
   "trưởng làng",
@@ -73,7 +79,6 @@ const NIGHT_ACTION_ROLE_SET = new Set([
   "Bảo vệ",
   "Hộ nhân",
   "Phù thủy",
-  "Linh sói",
   "Thợ săn",
   "Tiên tri",
   "Thần tình yêu",
@@ -101,13 +106,15 @@ const ROLE_SKILL_HINTS: Record<string, string> = {
   "Hộ nhân": "Chọn một người mà bạn muốn trao hộ thân giúp chặn mọi hiệu ứng gây chết cho họ trong một lần hoặc không hành động gì để bỏ qua",
   "Phù thủy": "Hãy lựa chọn cẩn thận hoặc không hành động gì để bỏ qua",
   "Thợ săn": "Chọn một mục tiêu để ghim hoặc không hành động gì để bỏ qua. Nếu bạn bị giết, mục tiêu sẽ bị giết theo",
+  "Kéo thủ": "Vào ban ngày trước khi hết giờ thảo luận, bạn có thể rút kéo ra để lộ diện thân phận và phóng kéo vào một người chơi. Nếu trúng phe Sói, ngày kết thúc ngay; nếu không, kéo sẽ quay ngược lại hạ cả bạn",
   "Sói": "Chọn một người để cắn và hãy nhớ cẩn trọng đến việc thống nhất lựa chọn với những sói khác",
   "Sói con": "Chọn một người để cắn và hãy cẩn trọng đến việc thống nhất lựa chọn với những sói khác",
   "Sói Dại": "Chọn một người để cắn và hãy cẩn trọng đến việc thống nhất lựa chọn với những sói khác",
+  "Sói gương": "Khi bị Tiên tri soi, kết quả sẽ chỉ hiện là phe dân nhưng Kẻ bị nguyền vẫn ngửi ra mùi sói. Bạn chỉ có thể vote cắn khi còn sói khác còn sống",
+  "Sói đầu đàn": "Phiếu cắn của bạn được tính là 2 phiếu thay vì 1. Nếu xảy ra hòa phiếu cắn, mục tiêu bạn chọn sẽ được ưu tiên",
   "Bán sói": "Bạn không cần hành động đêm khi chưa bị cắn và sẽ trở thành phe sói nếu đã bị cắn",
   "Tay Buôn": "Chọn một món đồ và dạng khóa để gửi cho người mà bạn muốn hoặc không hành động gì để bỏ qua",
   "Kẻ bị nguyền": "Chọn một người mà bạn muốn ngửi xem liệu người đó và 2 người bên cạnh liệu có sói hay không",
-  "Linh sói": " ",
   "Thần tình yêu": "Chọn một người mà bạn muốn ghép đôi bản thân với họ",
   "Thiên Sứ": "Hãy quan sát kỹ mọi người, khi trời sáng, vào giây phút bạn bị giết, bạn sẽ có thể âm thầm hồi sinh một người đã chết mà bạn đặt niềm tin ở họ",
   "Dân làng": "Bạn không cần hành động đêm",
@@ -136,6 +143,30 @@ export default function GameDaNghich() {
   const isDebugMode = roomId === "mock-8" || isMockDusk || debugAnim || debugCupid || debugHeartExplosion || debugWitch;
   const [testHeartExplosionTrigger, setTestHeartExplosionTrigger] = useState(0);
   const [mockCursedResult, setMockCursedResult] = useState<CursedResultPayload | null>(null);
+  const [mockScissor, setMockScissor] = useState<{
+    active: boolean;
+    revealed: boolean;
+    used: boolean;
+    perspective: "self" | "other";
+    countdownSec: number | null;
+    paused: boolean;
+    notice: string | null;
+  }>({
+    active: false,
+    revealed: false,
+    used: false,
+    perspective: "self",
+    countdownSec: null,
+    paused: false,
+    notice: null,
+  });
+  const [scissorImpactStage, setScissorImpactStage] = useState<null | "flying" | "hit" | "returned">(null);
+  const scissorStageTimersRef = useRef<number[]>([]);
+  const lastProcessedScissorSeqRef = useRef(0);
+  const mockScissorCountdownRef = useRef<number | null>(null);
+  const mockScissorDelayRef = useRef<number | null>(null);
+  const MOCK_SCISSOR_ACTOR_ID = "P3";
+  const MOCK_SCISSOR_WOLF_ID = "P8";
   const sync = useGameSocketSync({ roomId, setRoom });
   const phase: GamePhase = sync.phase;
   const {
@@ -664,6 +695,8 @@ export default function GameDaNghich() {
     role === "Sói" ||
     role === "Sói con" ||
     role === "Sói Dại" ||
+    role === "Sói gương" ||
+    role === "Sói đầu đàn" ||
     (role === "Bán sói" && isBanSoiOrWildConverted);
 
   const myWolfDeadline = useMemo(() => {
@@ -680,12 +713,6 @@ export default function GameDaNghich() {
     if (!NIGHT_ACTION_ROLE_SET.has(role) && !ELEMENTAL_ROLE_SET.has(role)) return null;
 
     if (isWolfTeamRole) return myWolfDeadline;
-    if (role === "Linh sói") {
-      if (!sync.spiritWolfDecisionTargetId) return null;
-      const spiritBaseDeadline = room ? room.daNghichState?.spiritWolfDecisionDeadline ?? null : sync.spiritWolfDecisionDeadline ?? null;
-      if (!spiritBaseDeadline) return null;
-      return spiritBaseDeadline + myNightActionExtraMs;
-    }
 
     const baseDeadline = nightTurnDeadline ?? null;
     if (!baseDeadline) return null;
@@ -706,9 +733,6 @@ export default function GameDaNghich() {
     myWolfDeadline,
     nightTurnDeadline,
     role,
-    room?.daNghichState?.spiritWolfDecisionDeadline,
-    sync.spiritWolfDecisionDeadline,
-    sync.spiritWolfDecisionTargetId,
     witchBonusApplies,
     witchBonusNeedsUsablePotion,
     witchHasUsablePotion,
@@ -748,8 +772,7 @@ export default function GameDaNghich() {
     if (isSequentialNight) return !!currentNightTurnRole;
     if (!allNightActionsSimultaneous) return false;
     const wolfDeadline = room?.daNghichState?.wolfDeadline ?? sync.wolfDeadline ?? null;
-    const spiritDeadline = room?.daNghichState?.spiritWolfDecisionDeadline ?? sync.spiritWolfDecisionDeadline ?? null;
-    return nightTurnPaused || !!nightTurnDeadline || !!wolfDeadline || !!spiritDeadline;
+    return nightTurnPaused || !!nightTurnDeadline || !!wolfDeadline;
   }, [
     allNightActionsSimultaneous,
     currentNightTurnRole,
@@ -757,10 +780,8 @@ export default function GameDaNghich() {
     nightTurnDeadline,
     nightTurnPaused,
     phase,
-    room?.daNghichState?.spiritWolfDecisionDeadline,
     room?.daNghichState?.wolfDeadline,
     sync.gameEnded,
-    sync.spiritWolfDecisionDeadline,
     sync.wolfDeadline,
   ]);
 
@@ -801,7 +822,14 @@ export default function GameDaNghich() {
 
   useEffect(() => {
     if (phase !== "night") {
-      setIsNightInfoVisible(true);
+      const canHideDayScissor =
+        phase === "day" &&
+        role === "Kéo thủ" &&
+        !isCurrentPlayerDeadForNightActions &&
+        !(room?.scissorState?.revealedPlayerIds?.includes(clientId || "")) &&
+        !(room?.scissorState?.usedPlayerIds?.includes(clientId || "")) &&
+        !(roomId === "mock-8" && (mockScissor.revealed || mockScissor.used));
+      setIsNightInfoVisible(!canHideDayScissor);
       return;
     }
     if (isNightActionTimeExpired) {
@@ -809,11 +837,19 @@ export default function GameDaNghich() {
     } else {
       setIsNightInfoVisible(true);
     }
-  }, [isNightActionTimeExpired, phase]);
+  }, [
+    isNightActionTimeExpired,
+    phase,
+    role,
+    isCurrentPlayerDeadForNightActions,
+    room?.scissorState?.revealedPlayerIds,
+    room?.scissorState?.usedPlayerIds,
+    roomId,
+    mockScissor.revealed,
+    mockScissor.used,
+  ]);
 
-  const hasSecretConditionalRolePrompt =
-    !!sync.spiritWolfDecisionTargetId &&
-    (allNightActionsSimultaneous || currentNightTurnRole === "Linh sói");
+  const hasSecretConditionalRolePrompt = false;
 
   useEffect(() => {
     if (!roomId) return;
@@ -1111,7 +1147,8 @@ export default function GameDaNghich() {
       assetSrc?: string;
       alt?: string;
       rotationOffsetDeg?: number;
-      kind: "hunter" | "love";
+      kind: "hunter" | "love" | "scissor";
+      backlash?: boolean;
     }
     | null
   >(null);
@@ -1122,10 +1159,31 @@ export default function GameDaNghich() {
   const hasTriggeredEndGameRef = useRef(false);
 
 
+  const clearScissorStageTimers = useCallback(() => {
+    for (const timer of scissorStageTimersRef.current) {
+      window.clearTimeout(timer);
+    }
+    scissorStageTimersRef.current = [];
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      clearScissorStageTimers();
+      if (mockScissorCountdownRef.current) window.clearInterval(mockScissorCountdownRef.current);
+      if (mockScissorDelayRef.current) window.clearTimeout(mockScissorDelayRef.current);
+    };
+  }, [clearScissorStageTimers]);
+
   const playHunterShotAnim = useCallback((
     hunterId: string,
     targetId: string,
-    options?: { assetSrc?: string; alt?: string; rotationOffsetDeg?: number; kind?: "hunter" | "love" }
+    options?: {
+      assetSrc?: string;
+      alt?: string;
+      rotationOffsetDeg?: number;
+      kind?: "hunter" | "love" | "scissor";
+      backlash?: boolean;
+    }
   ) => {
     if (!hunterId || !targetId || hunterId === targetId) return;
 
@@ -1133,8 +1191,37 @@ export default function GameDaNghich() {
       window.clearTimeout(hunterBulletTimeoutRef.current);
       hunterBulletTimeoutRef.current = null;
     }
+    clearScissorStageTimers();
 
-    const duration = options?.kind === "love" ? 4400 : HUNTER_BULLET_ANIM_MS;
+    const kind = options?.kind ?? "hunter";
+    const isScissor = kind === "scissor";
+    const isScissorBacklash = isScissor && options?.backlash === true;
+    const duration =
+      kind === "love"
+        ? 4400
+        : isScissorBacklash
+          ? SCISSOR_ANIM_BACKLASH_TOTAL_MS
+          : isScissor
+            ? SCISSOR_ANIM_HIT_MS
+            : HUNTER_BULLET_ANIM_MS;
+
+    if (isScissor) {
+      setScissorImpactStage("flying");
+      scissorStageTimersRef.current.push(
+        window.setTimeout(() => {
+          setScissorImpactStage("hit");
+        }, SCISSOR_ANIM_HIT_MS)
+      );
+      if (isScissorBacklash) {
+        scissorStageTimersRef.current.push(
+          window.setTimeout(() => {
+            setScissorImpactStage("returned");
+          }, SCISSOR_ANIM_BACKLASH_TOTAL_MS)
+        );
+      }
+    } else {
+      setScissorImpactStage(null);
+    }
 
     setHunterBulletAnim({
       fromPlayerId: hunterId,
@@ -1144,14 +1231,35 @@ export default function GameDaNghich() {
       assetSrc: options?.assetSrc,
       alt: options?.alt,
       rotationOffsetDeg: options?.rotationOffsetDeg,
-      kind: options?.kind ?? "hunter",
+      kind,
+      backlash: options?.backlash,
     });
 
     hunterBulletTimeoutRef.current = window.setTimeout(() => {
       setHunterBulletAnim(null);
+      setScissorImpactStage(null);
       hunterBulletTimeoutRef.current = null;
     }, duration);
-  }, []);
+  }, [clearScissorStageTimers]);
+
+  useEffect(() => {
+    if (sync.scissorThrownSeq === 0) {
+      lastProcessedScissorSeqRef.current = 0;
+      return;
+    }
+    const thrown = sync.scissorThrown;
+    if (!thrown?.actorId || !thrown?.targetId) return;
+    if (lastProcessedScissorSeqRef.current === sync.scissorThrownSeq) return;
+
+    lastProcessedScissorSeqRef.current = sync.scissorThrownSeq;
+    playHunterShotAnim(thrown.actorId, thrown.targetId, {
+      kind: "scissor",
+      backlash: thrown.backlash,
+      assetSrc: scissorAsset,
+      alt: "Kéo",
+      rotationOffsetDeg: 90,
+    });
+  }, [playHunterShotAnim, sync.scissorThrown, sync.scissorThrownSeq]);
 
   useEffect(() => {
     const shot = sync.hunterShot;
@@ -1192,8 +1300,12 @@ export default function GameDaNghich() {
 
   const handleToggleNightInfoVisible = useCallback((visible: boolean | ((prev: boolean) => boolean)) => {
     if (room?.id === "mock-8") {
+      if (mockScissor.active && phase === "day" && roleOverride === "Kéo thủ" && !mockScissor.revealed && !mockScissor.used) {
+        setIsNightInfoVisible(visible);
+        return;
+      }
       // Danh sách các vai trò để kiểm thử giao diện
-      const TEST_ROLES = ["Thần tình yêu", "Phù thủy", "Sói Dại", "Tiên tri", "Bảo vệ", "Thợ săn"];
+      const TEST_ROLES = ["Thần tình yêu", "Phù thủy", "Sói Dại", "Tiên tri", "Bảo vệ", "Thợ săn", "Kéo thủ"];
       const currentRole = roleOverride || "Thần tình yêu";
       const nextIndex = (TEST_ROLES.indexOf(currentRole) + 1) % TEST_ROLES.length;
       const nextRole = TEST_ROLES[nextIndex]!;
@@ -1204,16 +1316,40 @@ export default function GameDaNghich() {
     } else {
       setIsNightInfoVisible(visible);
     }
-  }, [room?.id, roleOverride, setRoleOverride, setIsNightInfoVisible, setCardFlippedToFront]);
+  }, [mockScissor.active, mockScissor.revealed, mockScissor.used, phase, room?.id, roleOverride, setRoleOverride, setIsNightInfoVisible, setCardFlippedToFront]);
 
   const deadPlayersOverrideForRender = useMemo(() => {
+    // Hold scissorThrown players alive during the render frame before the effect starts hunterBulletAnim.
+    if (
+      !hunterBulletAnim &&
+      sync.scissorThrown &&
+      sync.scissorThrownSeq > 0 &&
+      lastProcessedScissorSeqRef.current !== sync.scissorThrownSeq
+    ) {
+      return displayDeadPlayers.filter(
+        (id) => id !== sync.scissorThrown!.actorId && id !== sync.scissorThrown!.targetId
+      );
+    }
     if (!hunterBulletAnim) return displayDeadPlayers;
-    const { fromPlayerId, toPlayerId } = hunterBulletAnim;
+    const { fromPlayerId, toPlayerId, kind, backlash } = hunterBulletAnim;
+    if (kind === "scissor") {
+      if (scissorImpactStage === "returned") {
+        return displayDeadPlayers;
+      }
+      if (scissorImpactStage === "hit") {
+        return backlash
+          ? displayDeadPlayers.filter((id) => id !== fromPlayerId)
+          : displayDeadPlayers;
+      }
+      return displayDeadPlayers.filter((id) => id !== fromPlayerId && id !== toPlayerId);
+    }
     return displayDeadPlayers.filter((id) => id !== fromPlayerId && id !== toPlayerId);
-  }, [displayDeadPlayers, hunterBulletAnim]);
+  }, [displayDeadPlayers, hunterBulletAnim, scissorImpactStage, sync.scissorThrown, sync.scissorThrownSeq]);
 
   const shouldDelayConfirmModals =
-    phase === "day" && shouldRevealHunterShotInDay && hunterBulletAnim?.kind === "hunter";
+    phase === "day" &&
+    ((shouldRevealHunterShotInDay && hunterBulletAnim?.kind === "hunter") ||
+      hunterBulletAnim?.kind === "scissor");
   const canShowConfirmModals = !shouldDelayConfirmModals;
 
   const seerMaxChecksTonight = useMemo(() => {
@@ -1403,20 +1539,6 @@ export default function GameDaNghich() {
     songTrungRobbedPlayerId: sync.songTrungRobbedPlayerId || room?.daNghichState?.songTrungVictimId,
   });
 
-  const spiritWolf = useSpiritWolfRole({
-    roomId,
-    phase,
-    role,
-    room: roomForRoles,
-    deadPlayers: deadPlayersForNightActions,
-    decisionTargetId: sync.spiritWolfDecisionTargetId,
-    allNightActionsSimultaneous,
-    currentNightTurnRole,
-    nightTurnPaused,
-    nightActionDeadline: allNightActionsSimultaneous ? mySimultaneousDeadline : nightTurnDeadline,
-    nightActionNow: nightTurnNow,
-  });
-
   const elemental = useElementalRole({
     roomId,
     phase,
@@ -1474,6 +1596,155 @@ export default function GameDaNghich() {
     room: roomForRoles,
     deadPlayers,
     angelState: sync.angelReviveState,
+  });
+
+  const handleMockScissorReveal = useCallback(() => {
+    setMockScissor((prev) => ({
+      ...prev,
+      active: true,
+      revealed: true,
+      paused: true,
+      notice: "Đã lộ diện Kéo thủ (P3). Chọn mục tiêu để phóng kéo! (P8 là Sói giả lập; P2/P4-P7 là Dân giả lập)",
+    }));
+    setRoom((prev: any) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        publicRevealedRolesByPlayerId: {
+          ...(prev.publicRevealedRolesByPlayerId || {}),
+          [MOCK_SCISSOR_ACTOR_ID]: "Kéo thủ",
+        },
+      };
+    });
+  }, [setRoom]);
+
+  const handleMockScissorThrow = useCallback((targetId: string) => {
+    const targetIsWolf = targetId === MOCK_SCISSOR_WOLF_ID;
+    const backlash = !targetIsWolf;
+    const animDuration = backlash ? SCISSOR_ANIM_BACKLASH_TOTAL_MS : SCISSOR_ANIM_HIT_MS;
+
+    setMockScissor((prev) => ({
+      ...prev,
+      used: true,
+      paused: true,
+      notice: targetIsWolf
+        ? `[Mock] Phóng trúng Sói (${targetId})! Ngày kết thúc ngay, sau animation sẽ đếm ngược 7 giây vào đêm.`
+        : `[Mock] Phóng nhầm (${targetId}) không phải phe Sói! Kéo xoay 180° quay ngược hạ Kéo thủ (${MOCK_SCISSOR_ACTOR_ID}), sau đó đếm ngược 7 giây.`,
+    }));
+
+    playHunterShotAnim(MOCK_SCISSOR_ACTOR_ID, targetId, {
+      kind: "scissor",
+      backlash,
+      assetSrc: scissorAsset,
+      alt: "Kéo",
+      rotationOffsetDeg: 90,
+    });
+
+    setRoom((prev: any) => {
+      if (!prev) return prev;
+      const nextDead = new Set<string>(prev.deadPlayers || []);
+      nextDead.add(targetId);
+      if (backlash) nextDead.add(MOCK_SCISSOR_ACTOR_ID);
+      return {
+        ...prev,
+        deadPlayers: Array.from(nextDead),
+      };
+    });
+
+    if (mockScissorDelayRef.current) window.clearTimeout(mockScissorDelayRef.current);
+    if (mockScissorCountdownRef.current) window.clearInterval(mockScissorCountdownRef.current);
+
+    mockScissorDelayRef.current = window.setTimeout(() => {
+      setMockScissor((prev) => ({
+        ...prev,
+        countdownSec: 7,
+        paused: false,
+      }));
+      let remaining = 7;
+      mockScissorCountdownRef.current = window.setInterval(() => {
+        remaining -= 1;
+        if (remaining <= 0) {
+          if (mockScissorCountdownRef.current) {
+            window.clearInterval(mockScissorCountdownRef.current);
+            mockScissorCountdownRef.current = null;
+          }
+          setMockScissor((prev) => ({
+            ...prev,
+            countdownSec: 0,
+            paused: false,
+            notice: "[Mock] Đã hết 7 giây — trong ván thật sẽ tự động chuyển vào Đêm tiếp theo!",
+          }));
+          return;
+        }
+        setMockScissor((prev) => ({ ...prev, countdownSec: remaining }));
+      }, 1000);
+    }, animDuration);
+  }, [playHunterShotAnim, setRoom]);
+
+  const startMockScissorTest = useCallback(() => {
+    if (mockScissorDelayRef.current) window.clearTimeout(mockScissorDelayRef.current);
+    if (mockScissorCountdownRef.current) window.clearInterval(mockScissorCountdownRef.current);
+    clearScissorStageTimers();
+    setHunterBulletAnim(null);
+    setScissorImpactStage(null);
+    setRoleOverride("Kéo thủ");
+    sync.setPhase("day");
+    setIsNightInfoVisible(false);
+    setCardFlippedToFront(true);
+    setMockScissor({
+      active: true,
+      revealed: false,
+      used: false,
+      perspective: "self",
+      countdownSec: 180,
+      paused: false,
+      notice: "Đang test Kéo thủ (mock-8): Bấm icon con mắt 👁️ để hiện nút 'Rút kéo ra'. P8 là Sói giả lập.",
+    });
+    setRoom((prev: any) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        phase: "day",
+        deadPlayers: [],
+        publicRevealedRolesByPlayerId: {},
+      };
+    });
+  }, [clearScissorStageTimers, setRoom, sync]);
+
+  useEffect(() => {
+    if (roomId !== "mock-8" || phase !== "day" || !mockScissor.active || mockScissor.used || mockScissor.paused) return;
+    const timer = window.setInterval(() => {
+      setMockScissor((prev) => {
+        if (!prev.active || prev.paused || prev.used || prev.countdownSec === null) return prev;
+        return { ...prev, countdownSec: Math.max(0, prev.countdownSec - 1) };
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [mockScissor.active, mockScissor.paused, mockScissor.used, phase, roomId]);
+
+  const scissorMaster = useScissorMasterRole({
+    roomId,
+    room: roomForRoles,
+    phase,
+    role,
+    deadPlayers,
+    isHost,
+    isNightInfoVisible,
+    isRobbed:
+      room?.gameRules?.songTrungVictimStaysAlive === true &&
+      !!(clientId && (sync.songTrungRobbedPlayerId === clientId || room?.daNghichState?.songTrungVictimId === clientId)),
+    dayDiscussionDeadline: room?.dayDiscussionDeadline ?? sync.dayDiscussionDeadline,
+    dayDeadline: room?.dayDeadline ?? sync.dayDeadline,
+    trialStage: room?.trialStage ?? sync.trialStage,
+    dayPaused: !!(room?.dayPaused ?? sync.dayPaused),
+    dayRemainingMs: room?.dayRemainingMs ?? sync.dayRemainingMs,
+    gameEnded: !!sync.gameEnded,
+    serverTimeOffset,
+    mockActorId: MOCK_SCISSOR_ACTOR_ID,
+    mockRevealed: mockScissor.revealed,
+    mockUsed: mockScissor.used,
+    onMockReveal: handleMockScissorReveal,
+    onMockThrow: handleMockScissorThrow,
   });
 
   // ponytail: hasVisibleActionPanel was declared but never read, so deleted
@@ -1652,8 +1923,9 @@ export default function GameDaNghich() {
         currentRole === "Sói" ||
         currentRole === "Sói con" ||
         currentRole === "Sói Dại" ||
-        (currentRole === "Bán sói" && (mockIsBanSoiAligned || mockIsWildWolfConverted)) ||
-        (currentRole === "Linh sói" && !!room?.daNghichState?.spiritWolfWolfAligned);
+        currentRole === "Sói gương" ||
+        currentRole === "Sói đầu đàn" ||
+        (currentRole === "Bán sói" && (mockIsBanSoiAligned || mockIsWildWolfConverted));
       if (isWolfTeamAction && mockWolfMaxTargets >= 2) {
         baseHintText = baseHintText.replace("chọn một người", 'Chọn <span class="breath-glow-2">2</span> người');
       }
@@ -1696,18 +1968,18 @@ export default function GameDaNghich() {
       currentRole === "Sói" ||
       currentRole === "Sói con" ||
       currentRole === "Sói Dại" ||
+      currentRole === "Sói gương" ||
+      currentRole === "Sói đầu đàn" ||
       (currentRole === "Bán sói" && (mockIsBanSoiAligned || mockIsWildWolfConverted));
 
     const isWolf =
       mockIsWolfTeamRole ||
-      (currentRole === "Linh sói" && !!room?.daNghichState?.spiritWolfWolfAligned) ||
       (currentRole === "Thiên Sứ" && sync.angelReviveState.selectedGuess === "wolves");
 
     const isHybrid =
       currentRole === "Thần tình yêu" ||
       currentRole === "Tay Buôn" ||
       (currentRole === "Thiên Sứ" && !sync.angelReviveState.selectedGuess) ||
-      (currentRole === "Linh sói" && !room?.daNghichState?.spiritWolfWolfAligned) ||
       !!loveHybridBackgroundAsset;
 
     const isLovePink = (currentRole === "Thần tình yêu" || mockLoveIsPaired) && (loveHasVotedEscape || lovePartnerRequestedEscape);
@@ -2093,6 +2365,7 @@ export default function GameDaNghich() {
   const handlePlayerClick = (playerId: string) => {
     if (sync.gameEnded) return;
     if (angel.onPlayerClick(playerId)) return;
+    if (scissorMaster.onPlayerClick(playerId)) return;
     if (deadPlayers.includes(playerId) && !(isCurrentPlayerHiddenRevived && playerId === clientId)) return;
 
     if (dayVote.onPlayerClick(playerId)) return;
@@ -2248,6 +2521,8 @@ export default function GameDaNghich() {
         [normalizeRoleName("Sói")]: "C Sói",
         [normalizeRoleName("Sói con")]: "C Sói Con",
         [normalizeRoleName("Sói Dại")]: "C Sói Dại",
+        [normalizeRoleName("Sói gương")]: "C Sói gương",
+        [normalizeRoleName("Sói đầu đàn")]: "C Sói đầu đàn",
         [normalizeRoleName("Phù thủy")]: "C Phù Thủy",
         [normalizeRoleName("Tiên tri")]: "C Tiên Tri",
         [normalizeRoleName("Bán sói")]: "C Bán Sói",
@@ -2256,6 +2531,7 @@ export default function GameDaNghich() {
         [normalizeRoleName("Hộ nhân")]: "C Hộ Nhân",
         [normalizeRoleName("Băng Giá")]: "C Băng",
         [normalizeRoleName("Thợ săn")]: "C Thợ Săn",
+        [normalizeRoleName("Kéo thủ")]: "C Kéo thủ",
         [normalizeRoleName("Thần tình yêu")]: "C Thần Tình Yêu",
         [normalizeRoleName("Tay Buôn")]: "C Tay Buôn",
         [normalizeRoleName("Thiên Sứ")]: "C Thiên Sứ",
@@ -2328,9 +2604,8 @@ export default function GameDaNghich() {
     if (!role) return false;
     if (role === "Bán sói" && !isBanSoiOrWildConverted) return false;
     if (isWolfTeamRole) return true;
-    if (role === "Linh sói") return !!sync.spiritWolfDecisionTargetId;
     return NIGHT_ACTION_ROLE_SET.has(role) || ELEMENTAL_ROLE_SET.has(role);
-  }, [role, isBanSoiOrWildConverted, isWolfTeamRole, sync.spiritWolfDecisionTargetId]);
+  }, [role, isBanSoiOrWildConverted, isWolfTeamRole]);
   void hasNightAction;
 
   const hostNightRemainingSec = useMemo(() => {
@@ -2444,7 +2719,10 @@ export default function GameDaNghich() {
             phase={presentationPhase}
             roles={room?.roles}
             gameMode={room?.gameMode}
-            showEyeIcon={presentationPhase === "night" && !sync.gameEnded && !isCurrentPlayerDeadForNightActions}
+            showEyeIcon={
+              (presentationPhase === "night" && !sync.gameEnded && !isCurrentPlayerDeadForNightActions) ||
+              scissorMaster.shouldShowDayEyeIcon
+            }
             isNightInfoVisible={isNightInfoVisible}
             setIsNightInfoVisible={handleToggleNightInfoVisible}
             showStickersButton={showStickersButton}
@@ -2565,9 +2843,20 @@ export default function GameDaNghich() {
               </h1>
 
               <CountdownButton
-                showCountdown={!isNightCardTransitionActive && (room?.id === "mock-8" ? true : !!showCountdown)}
-                countdownSeconds={room?.id === "mock-8" ? mock8.countdownSeconds : countdownSeconds}
-                isPaused={room?.id === "mock-8" ? mock8.isPaused : !!nightTurnPaused}
+                showCountdown={
+                  !isNightCardTransitionActive &&
+                  (room?.id === "mock-8" ? true : !!showCountdown)
+                }
+                countdownSeconds={
+                  room?.id === "mock-8"
+                    ? (mockScissor.active && phase === "day" && mockScissor.countdownSec !== null ? mockScissor.countdownSec : mock8.countdownSeconds)
+                    : countdownSeconds
+                }
+                isPaused={
+                  room?.id === "mock-8"
+                    ? (mockScissor.active && phase === "day" ? mockScissor.paused : mock8.isPaused)
+                    : !!nightTurnPaused
+                }
               />
               <CountdownButton
                 showCountdown={phase === "day" && !sync.gameEnded && dayVote.remainingSec !== null}
@@ -2694,6 +2983,7 @@ export default function GameDaNghich() {
                 suppressNightActionProgress={autoTrialHighlightSuppressed}
                 selectedOutlinePlayerId={
                   (phase !== "night" || isNightInfoVisible) ? (
+                    scissorMaster.playerPositionsProps.selectedOutlinePlayerId ||
                     dayVote.playerPositionsProps.selectedOutlinePlayerId ||
                     songTrung.playerPositionsProps.selectedOutlinePlayerId ||
                     songTrungRobbed.playerPositionsProps.selectedOutlinePlayerId ||
@@ -2784,6 +3074,19 @@ export default function GameDaNghich() {
                 (isNightCardTransitionActive && (room?.nightCount ?? 0) === 1)
               }
             />
+            <ScissorRevealOverlay
+              visible={
+                phase === "day" &&
+                !sync.gameEnded &&
+                (!!scissorMaster.activeScissorActorId || hunterBulletAnim?.kind === "scissor")
+              }
+              isSelf={
+                roomId === "mock-8"
+                  ? mockScissor.perspective === "self"
+                  : clientId === (scissorMaster.activeScissorActorId || (hunterBulletAnim?.kind === "scissor" ? hunterBulletAnim.fromPlayerId : null))
+              }
+              playerFrameHeightPx={playerFrameHeightPx}
+            />
             {shouldRevealMyRole && !sync.gameEnded && cursed.effect}
           </>
         );
@@ -2797,6 +3100,13 @@ export default function GameDaNghich() {
       {shouldRevealMyRole && !sync.gameEnded && canShowConfirmModals && cursed.modal}
       {shouldRevealMyRole && !sync.gameEnded && canShowConfirmModals && merchant.modal}
       {!sync.gameEnded && canShowConfirmModals && angel.modal}
+      {!sync.gameEnded && canShowConfirmModals && scissorMaster.modals}
+      {scissorMaster.button}
+      {roomId === "mock-8" && phase === "day" && mockScissor.active && mockScissor.notice && (
+        <div className="scissor-mock-notice">
+          {mockScissor.notice}
+        </div>
+      )}
       {shouldRevealMyRole && !sync.gameEnded && canShowConfirmModals && guardian.modal}
       {shouldRevealMyRole && !sync.gameEnded && canShowConfirmModals && protector.modal}
       {shouldRevealMyRole && !sync.gameEnded && canShowConfirmModals && love.modals}
@@ -2809,7 +3119,6 @@ export default function GameDaNghich() {
       {shouldRevealMyRole && !sync.gameEnded && canShowConfirmModals && hunter.modal}
       {shouldRevealMyRole && !sync.gameEnded && canShowConfirmModals && elemental.modal}
 
-      {shouldRevealMyRole && !sync.gameEnded && canShowConfirmModals && spiritWolf.modal}
 
       {shouldRevealMyRole && !sync.gameEnded && (
         <div style={{ display: "flex", flexDirection: "column", gap: 12, alignItems: "flex-start" }}>
@@ -3279,6 +3588,31 @@ export default function GameDaNghich() {
                   >
                     💀
                   </div>
+                  <div
+                    title="Test Kéo thủ (✂️)"
+                    onClick={startMockScissorTest}
+                    style={{ ...btnStyle, borderColor: "rgba(244, 63, 94, 0.6)", background: "rgba(244, 63, 94, 0.22)", cursor: "pointer" }}
+                    onMouseOver={(e) => (e.currentTarget.style.transform = "scale(1.15)")}
+                    onMouseOut={(e) => (e.currentTarget.style.transform = "scale(1)")}
+                  >
+                    ✂️
+                  </div>
+                  {mockScissor.active && phase === "day" && mockScissor.revealed && (
+                    <div
+                      title={`Đổi góc nhìn ảnh Kéo thủ (hiện tại: ${mockScissor.perspective === "self" ? "Kéo thủ - phải" : "Người khác - trái flip"})`}
+                      onClick={() =>
+                        setMockScissor((prev) => ({
+                          ...prev,
+                          perspective: prev.perspective === "self" ? "other" : "self",
+                        }))
+                      }
+                      style={{ ...btnStyle, borderColor: "rgba(251, 191, 36, 0.6)", background: "rgba(251, 191, 36, 0.2)", cursor: "pointer" }}
+                      onMouseOver={(e) => (e.currentTarget.style.transform = "scale(1.15)")}
+                      onMouseOut={(e) => (e.currentTarget.style.transform = "scale(1)")}
+                    >
+                      ↔️
+                    </div>
+                  )}
                   <div
                     title="Test Màn Kết Thúc (🏆)"
                     onClick={() => {

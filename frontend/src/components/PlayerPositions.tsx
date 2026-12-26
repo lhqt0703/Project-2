@@ -167,7 +167,6 @@ interface RoomLike {
     wolfVotes?: Record<string, string | null>;
     wolfVotes2?: Record<string, string | null>;
     wolfDeadline?: number | null;
-    spiritWolfDecisionDeadline?: number | null;
     wolves?: string[];
   };
   publicRevealedRolesByPlayerId?: Record<string, string>;
@@ -184,7 +183,8 @@ type BulletAnimation = {
   assetSrc?: string;
   alt?: string;
   rotationOffsetDeg?: number;
-  kind?: "hunter" | "love";
+  kind?: "hunter" | "love" | "scissor";
+  backlash?: boolean;
 };
 
 const DEFAULT_CIRCLE_SIZE_PX = 72; // Match Game.tsx size
@@ -430,7 +430,7 @@ const STYLE_DA_THA_HOA: React.CSSProperties = {
   transition: "background 0.5s ease-in-out, box-shadow 0.5s ease-in-out, color 0.5s ease-in-out, border-color 0.5s ease-in-out",
 };
 
-const NEUTRAL_ROLES = ["Linh sói", "Thiên Sứ", "Bán sói", "Song Trùng", "Tay Buôn", "Ariana", "Thần tình yêu"];
+const NEUTRAL_ROLES = ["Thiên Sứ", "Bán sói", "Song Trùng", "Tay Buôn", "Ariana", "Thần tình yêu"];
 
 const isNeutralRole = (r: string) => {
   if (!r) return false;
@@ -448,11 +448,6 @@ const isRoleWolfCorrupted = (
   if (!playerId) return false;
   const r = role.trim();
 
-  // 1. Linh Sói
-  if (r === "Linh sói") {
-    return room?.daNghichState?.spiritWolfWolfAligned === true || room?.daNghichState?.spiritWolfWolfAlignedPending === true;
-  }
-
   // 2. Thiên Sứ
   if (r === "Thiên Sứ" || r.toLowerCase() === "thiên sứ" || r.toLowerCase() === "angel") {
     const angelRecord = room?.angelReviveRecordsByAngelId?.[playerId];
@@ -469,7 +464,7 @@ const isRoleWolfCorrupted = (
   if (r === "Song Trùng") {
     const stolenRole = room?.playerRoles?.[playerId] || revealedRoles?.[playerId];
     if (!stolenRole || stolenRole === "Song Trùng") return false;
-    const isWolfRole = ["Sói", "Sói con", "Sói Dại", "Bán sói", "Linh sói"].includes(stolenRole);
+    const isWolfRole = ["Sói", "Sói con", "Sói Dại", "Sói gương", "Sói đầu đàn", "Bán sói"].includes(stolenRole);
     return isWolfRole || (room?.daNghichState?.wolves || []).includes(playerId);
   }
 
@@ -485,12 +480,11 @@ const isRoleWolfCorrupted = (
     const cupidTargetId = room?.loveTargetId || loveState?.targetId;
     if (!cupidTargetId) return false;
     const targetRole = room?.playerRoles?.[cupidTargetId] || revealedRoles?.[cupidTargetId];
-    const isTargetWolfRole = ["Sói", "Sói con", "Sói Dại", "Bán sói", "Linh sói"].includes(targetRole || "");
+    const isTargetWolfRole = ["Sói", "Sói con", "Sói Dại", "Sói gương", "Sói đầu đàn", "Bán sói"].includes(targetRole || "");
     const isTargetInWolves = (room?.daNghichState?.wolves || []).includes(cupidTargetId);
     const isTargetBanSoiWolf = targetRole === "Bán sói" && room?.daNghichState?.banSoiWolfAligned === true;
-    const isTargetLinhSoiWolf = targetRole === "Linh sói" && (room?.daNghichState?.spiritWolfWolfAligned === true || room?.daNghichState?.spiritWolfWolfAlignedPending === true);
     const isTargetConverted = !!(room?.rolesBeforeConversion?.[cupidTargetId]);
-    return isTargetWolfRole || isTargetInWolves || isTargetBanSoiWolf || isTargetLinhSoiWolf || isTargetConverted;
+    return isTargetWolfRole || isTargetInWolves || isTargetBanSoiWolf || isTargetConverted;
   }
 
   return false;
@@ -507,7 +501,7 @@ const getRoleBadgeStyle = (
 ): React.CSSProperties => {
   const normRole = role ? role.trim() : "";
   const isCupid = normRole === "Thần tình yêu";
-  const isPureWolf = ["Sói", "Sói con", "Sói Dại"].includes(normRole);
+  const isPureWolf = ["Sói", "Sói con", "Sói Dại", "Sói gương", "Sói đầu đàn"].includes(normRole);
   const isGameOver = room?.gameOver === true;
 
   // Check Cupid special visibility during active game (!isGameOver)
@@ -1032,14 +1026,14 @@ export default function PlayerPositions({
   useEffect(() => {
     if (!isHost) return;
     if (!isSimultaneousNight) return;
-    const hasAnyCountdown = !!room.nightTurnDeadline || !!room.daNghichState?.wolfDeadline || !!room.daNghichState?.spiritWolfDecisionDeadline;
+    const hasAnyCountdown = !!room.nightTurnDeadline || !!room.daNghichState?.wolfDeadline;
     if (!hasAnyCountdown) return;
     if (!hasPendingNightActionProgress) return;
 
     setNightActionNow(Date.now());
     const t = window.setInterval(() => setNightActionNow(Date.now()), 1000);
     return () => window.clearInterval(t);
-  }, [hasPendingNightActionProgress, isHost, isSimultaneousNight, room.nightTurnDeadline, room.daNghichState?.spiritWolfDecisionDeadline, room.daNghichState?.wolfDeadline]);
+  }, [hasPendingNightActionProgress, isHost, isSimultaneousNight, room.nightTurnDeadline, room.daNghichState?.wolfDeadline]);
 
   const witchBonusApplies =
     (room.gameRules?.nonWolfNightActionDurationSec || 0) > 0
@@ -1058,12 +1052,6 @@ export default function PlayerPositions({
       const wolfDeadline = room.daNghichState?.wolfDeadline ?? null;
       if (!wolfDeadline) return progress;
       return nightActionNow >= wolfDeadline + extraMs ? undefined : progress;
-    }
-
-    if (roleName === "Linh sói") {
-      const spiritDeadline = room.daNghichState?.spiritWolfDecisionDeadline ?? null;
-      if (!spiritDeadline) return progress;
-      return nightActionNow >= spiritDeadline + extraMs ? undefined : progress;
     }
 
     const baseDeadline = room.nightTurnDeadline ?? null;
@@ -1097,11 +1085,9 @@ export default function PlayerPositions({
   const wolfVotes = ((room as any).wolfVotes || room.daNghichState?.wolfVotes) as Record<string, string | null> | undefined;
   const wolfVotes2 = ((room as any).wolfVotes2 || room.daNghichState?.wolfVotes2) as Record<string, string | null> | undefined;
   const deadPlayers =
-    room.id === "mock-8"
-      ? (room.deadPlayers as string[] | undefined) ?? []
-      : mode === "view"
-        ? (deadPlayersOverride ?? (room.deadPlayers as string[] | undefined))
-        : (deadPlayersOverride ?? []);
+    mode === "view"
+      ? (deadPlayersOverride ?? (room.deadPlayers as string[] | undefined) ?? [])
+      : (deadPlayersOverride ?? []);
   const wolfCount = wolfVoteVoterIds && wolfVoteVoterIds.length
     ? wolfVoteVoterIds.length
     : (() => {
@@ -2118,7 +2104,7 @@ export default function PlayerPositions({
           const isChiefConverted = !!(isChiefRevealed && isCurrentlyWolf);
           const isChiefRoleConverted = originalRoleOfP === "Trưởng làng" || isChiefConverted;
 
-          const isViewerWolf = ["Sói", "Sói con", "Sói Dại", "Bán sói", "Linh sói"].includes(role || "") || room.daNghichState?.wolves?.includes(clientId || "");
+          const isViewerWolf = ["Sói", "Sói con", "Sói Dại", "Sói gương", "Sói đầu đàn", "Bán sói"].includes(role || "") || room.daNghichState?.wolves?.includes(clientId || "");
           const isViewerCupidAndPaired = role === "Thần tình yêu" && clientId !== songTrungRobbedPlayerId && loveState?.pairIds?.includes(p.id);
           const isSongTrungConversion = originalRoleOfP === "Song Trùng";
           const isRobbedPlayerWhoFound = clientId && songTrungRobbedPlayerId === clientId && songTrungFoundByVictim;
@@ -2200,7 +2186,7 @@ export default function PlayerPositions({
             return null;
           })();
 
-          const isWolfBadgeRole = roleBadgeText === "Sói" || roleBadgeText === "Sói con" || roleBadgeText === "Sói Dại" || roleBadgeText === "Bán sói";
+          const isWolfBadgeRole = roleBadgeText === "Sói" || roleBadgeText === "Sói con" || roleBadgeText === "Sói Dại" || roleBadgeText === "Sói gương" || roleBadgeText === "Sói đầu đàn" || roleBadgeText === "Bán sói";
           const isActiveNightRoleBadge = !!activeNightRole && (
             (activeNightRole === "Sói" && isWolfBadgeRole) ||
             (activeNightRole !== "Sói" && roleBadgeText === activeNightRole)

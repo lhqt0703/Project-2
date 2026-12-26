@@ -4,6 +4,7 @@ import { gsap } from "gsap";
 import Physics2DPlugin from "../libs/Physics2DPlugin";
 import CustomWiggle from "../libs/CustomWiggle";
 import type { PlayerPosition } from "./PlayerPositions";
+import scissorAsset from "../assets/kéo.avif";
 
 // CustomEase will be loaded from window.gsap global core if available
 const CustomEase = (gsap as any).core?.globals?.CustomEase;
@@ -28,8 +29,15 @@ export interface BulletAnimationPayload {
   assetSrc?: string;
   alt?: string;
   rotationOffsetDeg?: number;
-  kind?: "hunter" | "love";
+  kind?: "hunter" | "love" | "scissor";
+  backlash?: boolean;
 }
+
+export const SCISSOR_ANIM_HIT_MS = 1000;
+export const SCISSOR_ANIM_ROTATE_BACK_MS = 220;
+export const SCISSOR_ANIM_RETURN_FLY_MS = 480;
+export const SCISSOR_ANIM_BACKLASH_TOTAL_MS =
+  SCISSOR_ANIM_HIT_MS + SCISSOR_ANIM_ROTATE_BACK_MS + SCISSOR_ANIM_RETURN_FLY_MS;
 
 interface PlayerShotEffectProps {
   bulletAnimation?: BulletAnimationPayload | null;
@@ -49,6 +57,7 @@ export function PlayerShotEffect({ bulletAnimation, positions, containerRef, onR
     showBullet: boolean;
     color: string;
     elapsedMs: number;
+    extraRotationDeg?: number;
   } | null>(null);
   const bulletRafRef = useRef<number | null>(null);
   const confettiTriggeredRef = useRef(false);
@@ -256,7 +265,7 @@ export function PlayerShotEffect({ bulletAnimation, positions, containerRef, onR
         } else {
           bulletRafRef.current = null;
         }
-      } else if (bulletAnimation.kind === "hunter") {
+      } else if (bulletAnimation.kind === "hunter" || bulletAnimation.kind === "scissor") {
         const from = positionsRef.current.find((p) => p.playerId === bulletAnimation.fromPlayerId);
 
         if (!from || !containerRef.current) {
@@ -266,6 +275,8 @@ export function PlayerShotEffect({ bulletAnimation, positions, containerRef, onR
           return;
         }
 
+        const isScissor = bulletAnimation.kind === "scissor";
+        const isScissorBacklash = isScissor && bulletAnimation.backlash === true;
         const rect = containerRef.current.getBoundingClientRect();
         const startX = window.innerWidth * 0.05;
         const startY = window.innerHeight * 0.95;
@@ -274,18 +285,69 @@ export function PlayerShotEffect({ bulletAnimation, positions, containerRef, onR
         const bulletStartX = rect.left + from.x * rect.width;
         const bulletStartY = rect.top + from.y * rect.height;
 
-        const totalMs = 4000; // 1.5s blink + 1.0s travel + 0.5s hold + 1.0s bullet flight
+        const hitMs = isScissor ? SCISSOR_ANIM_HIT_MS : 4000;
+        const totalMs = isScissorBacklash ? SCISSOR_ANIM_BACKLASH_TOTAL_MS : hitMs;
         const localElapsed = clamp(elapsedMs, 0, totalMs);
 
         // combined target cursor + crosshair coordinates & opacity
-        let cursorOpacity = 1;
+        let cursorOpacity = isScissor ? 0 : 1;
         let cursorX = startX;
         let cursorY = startY;
         let showBullet = false;
         let bulletX = bulletStartX;
         let bulletY = bulletStartY;
+        let extraRotationDeg = 0;
 
-        if (localElapsed < 1500) {
+        const calcForwardBulletProgress = (bulletElapsed: number) => {
+          const easeInCubic = (val: number) => val * val * val;
+          const easeOutCubic = (val: number) => 1 - Math.pow(1 - val, 3);
+          const easeInOutCubic = (val: number) => (val < 0.5 ? 4 * val * val * val : 1 - Math.pow(-2 * val + 2, 3) / 2);
+
+          const burst1Ms = 800;
+          const slowMoMs = 100;
+          const burst2Ms = 100;
+
+          const d1 = 0.35;
+          const d2 = 0.7;
+
+          if (bulletElapsed <= burst1Ms) {
+            const u = clamp(bulletElapsed / burst1Ms, 0, 1);
+            return d1 * easeOutCubic(u);
+          }
+          if (bulletElapsed <= burst1Ms + slowMoMs) {
+            const u = clamp((bulletElapsed - burst1Ms) / slowMoMs, 0, 1);
+            return d1 + (d2 - d1) * easeInOutCubic(u);
+          }
+          const u = clamp((bulletElapsed - burst1Ms - slowMoMs) / burst2Ms, 0, 1);
+          return d2 + (1 - d2) * easeInCubic(u);
+        };
+
+        if (isScissor) {
+          showBullet = true;
+          if (localElapsed <= SCISSOR_ANIM_HIT_MS) {
+            const s = calcForwardBulletProgress(localElapsed);
+            bulletX = bulletStartX + (targetX - bulletStartX) * s;
+            bulletY = bulletStartY + (targetY - bulletStartY) * s;
+          } else {
+            // Scissor backlash: quickly rotate 180deg and fly back to Kéo thủ
+            const backElapsed = localElapsed - SCISSOR_ANIM_HIT_MS;
+            const easeOutCubic = (val: number) => 1 - Math.pow(1 - val, 3);
+            const easeInCubic = (val: number) => val * val * val;
+
+            if (backElapsed <= SCISSOR_ANIM_ROTATE_BACK_MS) {
+              const u = clamp(backElapsed / SCISSOR_ANIM_ROTATE_BACK_MS, 0, 1);
+              extraRotationDeg = 180 * easeOutCubic(u);
+              bulletX = targetX;
+              bulletY = targetY;
+            } else {
+              extraRotationDeg = 180;
+              const u = clamp((backElapsed - SCISSOR_ANIM_ROTATE_BACK_MS) / SCISSOR_ANIM_RETURN_FLY_MS, 0, 1);
+              const s = easeInCubic(u);
+              bulletX = targetX + (bulletStartX - targetX) * s;
+              bulletY = targetY + (bulletStartY - targetY) * s;
+            }
+          }
+        } else if (localElapsed < 1500) {
           // Phase 1: Blinking at bottom-left of viewport
           const isBlinkingOn = Math.floor(localElapsed / 100) % 2 === 0;
           cursorOpacity = isBlinkingOn ? 1 : 0.2;
@@ -317,37 +379,14 @@ export function PlayerShotEffect({ bulletAnimation, positions, containerRef, onR
           cursorOpacity = 1;
           showBullet = true;
 
-          const bulletElapsed = localElapsed - 3000;
-          const easeInCubic = (val: number) => val * val * val;
-          const easeOutCubic = (val: number) => 1 - Math.pow(1 - val, 3);
-          const easeInOutCubic = (val: number) => (val < 0.5 ? 4 * val * val * val : 1 - Math.pow(-2 * val + 2, 3) / 2);
-
-          const burst1Ms = 800;
-          const slowMoMs = 100;
-          const burst2Ms = 100;
-
-          const d1 = 0.35;
-          const d2 = 0.7;
-
-          let s = 0;
-          if (bulletElapsed <= burst1Ms) {
-            const u = clamp(bulletElapsed / burst1Ms, 0, 1);
-            s = d1 * easeOutCubic(u);
-          } else if (bulletElapsed <= burst1Ms + slowMoMs) {
-            const u = clamp((bulletElapsed - burst1Ms) / slowMoMs, 0, 1);
-            s = d1 + (d2 - d1) * easeInOutCubic(u);
-          } else {
-            const u = clamp((bulletElapsed - burst1Ms - slowMoMs) / burst2Ms, 0, 1);
-            s = d2 + (1 - d2) * easeInCubic(u);
-          }
-
+          const s = calcForwardBulletProgress(localElapsed - 3000);
           bulletX = bulletStartX + (targetX - bulletStartX) * s;
           bulletY = bulletStartY + (targetY - bulletStartY) * s;
         }
 
         // Color transition to red in Phase 4 (over 200ms)
         let color = "rgb(255, 255, 255)";
-        if (localElapsed >= 3000) {
+        if (!isScissor && localElapsed >= 3000) {
           const tFade = clamp((localElapsed - 3000) / 200, 0, 1);
           const g = Math.round(255 - 255 * tFade);
           const b = Math.round(255 - 255 * tFade);
@@ -363,10 +402,20 @@ export function PlayerShotEffect({ bulletAnimation, positions, containerRef, onR
           showBullet,
           color,
           elapsedMs: localElapsed,
+          extraRotationDeg,
         });
 
-        // Trigger recoil update for player positions recoil effect (recoil starts at Phase 4)
-        if (localElapsed >= 3000) {
+        // Trigger recoil update for player positions recoil effect
+        if (isScissor) {
+          if (localElapsed <= SCISSOR_ANIM_HIT_MS) {
+            onRecoilUpdate?.({
+              elapsedMs: localElapsed,
+              totalMs: SCISSOR_ANIM_HIT_MS,
+            });
+          } else {
+            onRecoilUpdate?.(null);
+          }
+        } else if (localElapsed >= 3000) {
           onRecoilUpdate?.({
             elapsedMs: localElapsed - 3000,
             totalMs: 1000,
@@ -406,10 +455,11 @@ export function PlayerShotEffect({ bulletAnimation, positions, containerRef, onR
 
   if (!bulletAnimation) return null;
 
-  if (bulletAnimation.kind === "hunter") {
+  if (bulletAnimation.kind === "hunter" || bulletAnimation.kind === "scissor") {
     if (!targetingFrame) return null;
 
-    const { cursorX, cursorY, cursorOpacity, bulletX, bulletY, showBullet, color } = targetingFrame;
+    const isScissor = bulletAnimation.kind === "scissor";
+    const { cursorX, cursorY, cursorOpacity, bulletX, bulletY, showBullet, color, extraRotationDeg = 0 } = targetingFrame;
 
     const to = positions.find((p) => p.playerId === bulletAnimation.toPlayerId);
     const from = positions.find((p) => p.playerId === bulletAnimation.fromPlayerId);
@@ -420,7 +470,39 @@ export function PlayerShotEffect({ bulletAnimation, positions, containerRef, onR
       const dy = (to.y - from.y) * rect.height;
       const angleRad = Math.atan2(dy, dx);
       const rotationDeg = (angleRad * 180) / Math.PI;
-      finalRotation = rotationDeg + (bulletAnimation.rotationOffsetDeg ?? 45);
+      finalRotation = rotationDeg + (bulletAnimation.rotationOffsetDeg ?? (isScissor ? 90 : 45)) + extraRotationDeg;
+    }
+
+    if (isScissor) {
+      return createPortal(
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            pointerEvents: "none",
+            zIndex: 99999,
+          }}
+        >
+          {showBullet && (
+            <img
+              src={bulletAnimation.assetSrc || scissorAsset}
+              alt={bulletAnimation.alt || "Kéo"}
+              style={{
+                position: "fixed",
+                left: `${bulletX}px`,
+                top: `${bulletY}px`,
+                width: 36,
+                height: 36,
+                objectFit: "contain",
+                transform: `translate(-50%, -50%) rotate(${finalRotation}deg)`,
+                pointerEvents: "none",
+                filter: "drop-shadow(0 0 8px rgba(244, 63, 94, 0.65))",
+              }}
+            />
+          )}
+        </div>,
+        document.body
+      );
     }
 
     const targetEl = document.querySelector(`[data-player-id="${bulletAnimation.toPlayerId}"]`);
@@ -627,19 +709,21 @@ export function PlayerShotEffect({ bulletAnimation, positions, containerRef, onR
           </div>
         </div>
 
-        {/* Bullet Image */}
+        {/* Bullet / Scissor Image */}
         {showBullet && (
           <img
-            src={bulletAnimation.assetSrc || "/src/assets/Đạn.svg"}
-            alt={bulletAnimation.alt || "Đạn"}
+            src={bulletAnimation.assetSrc || (isScissor ? scissorAsset : "/src/assets/Đạn.svg")}
+            alt={bulletAnimation.alt || (isScissor ? "Kéo" : "Đạn")}
             style={{
               position: "fixed",
               left: `${bulletX}px`,
               top: `${bulletY}px`,
-              width: 24,
-              height: 24,
+              width: isScissor ? 36 : 24,
+              height: isScissor ? 36 : 24,
+              objectFit: "contain",
               transform: `translate(-50%, -50%) rotate(${finalRotation}deg)`,
               pointerEvents: "none",
+              filter: isScissor ? "drop-shadow(0 0 8px rgba(244, 63, 94, 0.65))" : undefined,
             }}
           />
         )}

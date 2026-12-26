@@ -1,6 +1,6 @@
 import type { ServerContext } from "./serverContext.js";
 import { ensureRoomGameRules, buildRoomGameRules, type Room, type GameLogEntryPhase } from "./serverTypes.js";
-import { clearGameTimers, clearTrialState, ensureWitchState, getParticipantCount, getParticipantPlayers, getParticipantIds, getBanSoiId, getSpiritWolfId, getWildWolfId, getWitches, isWolfRole, resetNightTurnState, getAlivePlayerIds, isWolfAlignedPlayer } from "./roomState.js";
+import { clearGameTimers, clearTrialState, ensureWitchState, getParticipantCount, getParticipantPlayers, getParticipantIds, getBanSoiId, getWildWolfId, getWitches, isWolfRole, resetNightTurnState, getAlivePlayerIds, isWolfAlignedPlayer } from "./roomState.js";
 import { RULES_RESTART_FADE_IN_MS, RULES_RESTART_FADE_OUT_MS, RULES_RESTART_HOLD_MS, RULES_RESTART_RESTART_AT_MS, TWO_HEARTS_NIGHT_LIMIT, initTwoHeartsForParticipants } from "./gameConfig.js";
 import { emitRolesRevealToSocket, toPublicRoom, broadcastWolvesListSync, emitPublicDayGameLogToRoom, emitGameLogToSocket, emitSongTrungRobbedStateToPlayers, emitCoffeePrivateStateForAll } from "./serverEmitters.js";
 import { dealRolesWithPendingAssignments, pickRolesForParticipants } from "./roleAssignment.js";
@@ -13,9 +13,9 @@ import { buildGameSummaryFromRoom } from "./scoring/gameLogMapper.js";
 import { appendGameEvent } from "./gameEvent.js";
 import { saveMatchHistory } from "./gameHistory.js";
 import { assignCoffeeSecondaryRoles, getPrimaryRolesForDeal, resetCoffeeRoleState } from "./coffeeRoles.js";
+import { resetScissorState } from "./scissorMaster.js";
 
 
-const SPIRIT_WOLF_ROLE = "Linh sói";
 
 export function createLifecycleFlow(ctx: ServerContext) {
   function appendAngelOutcomes(room: Room, winner: NonNullable<Room["winner"]>) {
@@ -277,6 +277,7 @@ export function createLifecycleFlow(ctx: ServerContext) {
     room.deadPlayers = [];
     room.warnedPlayerIds = [];
     room.publicRevealedRolesByPlayerId = {};
+    resetScissorState(room);
     room.daNghichState!.sharedHeartsVisible = false;
     room.daNghichState!.playerHearts = {};
     room.daNghichState!.privatePlayerHearts = {};
@@ -324,13 +325,6 @@ export function createLifecycleFlow(ctx: ServerContext) {
       initTwoHeartsForParticipants(room);
     }
 
-    room.spiritWolfId = getSpiritWolfId(room);
-    room.spiritWolfDecisionMade = false;
-    room.spiritWolfChoseSave = false;
-    room.daNghichState!.spiritWolfWolfAligned = false;
-    room.daNghichState!.spiritWolfWolfAlignedPending = false;
-    room.spiritWolfPendingPoisonedWolfId = null;
-    room.daNghichState!.spiritWolfDecisionDeadline = null;
     room.wildWolfConvertedPlayerIds = [];
     room.banSoiId = getBanSoiId(room);
     room.daNghichState!.banSoiWolfAligned = false;
@@ -477,6 +471,15 @@ export function createLifecycleFlow(ctx: ServerContext) {
         // 3. Thợ săn
         if (role === "Thợ săn") return true;
 
+        // 3.5. Kéo thủ chưa dùng kỹ năng
+        if (
+          role === "Kéo thủ" &&
+          !room.scissorState?.usedPlayerIds?.includes(pId) &&
+          room.songTrungRobbedPlayerId !== pId
+        ) {
+          return true;
+        }
+
         // 4. Cặp đôi chưa sử dụng "ra khỏi làng"
         const pair = getLovePairIds(room);
         if (pair && pair.includes(pId) && room.loveEscapeUsed !== true) {
@@ -504,7 +507,6 @@ export function createLifecycleFlow(ctx: ServerContext) {
     const bitingWolvesAlive = getAlivePlayerIds(room)
       .filter((id) => isWolfAlignedPlayer(room, id))
       .length;
-    const spiritWolfId = getSpiritWolfId(room);
     const villagersAlive = aliveIds.filter((id) => {
       if (isWolfAlignedPlayer(room, id)) return false;
       return true;

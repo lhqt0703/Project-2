@@ -75,7 +75,6 @@ export const ScoreboardModal: React.FC<ScoreboardModalProps> = ({ open, onClose,
     else if (r === "merchant" || r === "tay buôn") emoji = "⚖️";
     else if (r === "love_god" || r === "thần tình yêu") emoji = "💘";
     else if (r === "wolf" || r === "sói") emoji = "🐺";
-    else if (r === "spirit_wolf" || r === "linh sói") emoji = "👻";
     else if (r === "cursed" || r === "kẻ bị nguyền") emoji = "💀";
 
     let label = role;
@@ -86,7 +85,6 @@ export const ScoreboardModal: React.FC<ScoreboardModalProps> = ({ open, onClose,
     else if (r === "merchant" || r === "tay buôn") label = "Tay Buôn";
     else if (r === "love_god" || r === "thần tình yêu") label = "Thần Tình Yêu";
     else if (r === "wolf" || r === "sói") label = "Sói Thường";
-    else if (r === "spirit_wolf" || r === "linh sói") label = "Linh Sói";
     else if (r === "cursed" || r === "kẻ bị nguyền") label = "Kẻ Bị Nguyền";
 
     return (

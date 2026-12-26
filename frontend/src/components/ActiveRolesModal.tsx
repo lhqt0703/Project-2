@@ -34,9 +34,9 @@ function getCardUrlByRoleName(roleName: string, gameMode?: string): string | nul
 }
 
 const getGlowColor = (role: string) => {
-  if (["Sói", "Sói con", "Sói Dại", "Linh sói", "Bán sói"].includes(role)) return "#ef4444";
+  if (["Sói", "Sói con", "Sói Dại", "Sói gương", "Sói đầu đàn", "Bán sói"].includes(role)) return "#ef4444";
   if (ELEMENTAL_ROLE_ORDER.includes(role as any)) return "#ED6E7B";
-  if (["Tiên tri", "Thợ săn"].includes(role)) return "#60a5fa";
+  if (["Tiên tri", "Thợ săn", "Kéo thủ"].includes(role)) return "#60a5fa";
   if (["Bảo vệ", "Phù thủy", "Hộ nhân", "Trưởng làng"].includes(role)) return "#34d399";
   if (["Người pha cà phê", "Linh Chi", "Đông Trùng"].includes(role)) return "#34d399";
   if (["Kẻ bị nguyền", "Thiên Sứ", "Thần tình yêu", "Tay Buôn", "Song Trùng"].includes(role)) return "#a855f7";

@@ -20,6 +20,7 @@ import type {
   CursedResultPayload,
   CursedTargetUpdatedPayload,
   HunterShotPayload,
+  ScissorThrownPayload,
   HunterTargetUpdatedPayload,
   LoveArrowShotPayload,
   LoveStatePayload,
@@ -27,8 +28,6 @@ import type {
   RolesRevealUpdatedPayload,
   PublicRolesRevealUpdatedPayload,
   ProtectorTargetUpdatedPayload,
-  SpiritWolfDecisionNeededPayload,
-  SpiritWolfDecisionRecordedPayload,
   WildWolfConvertedStatePayload,
   WildWolfConversionUpdatedPayload,
   WitchPendingDeathPayload,
@@ -147,6 +146,8 @@ export function useGameSocketSync({
 
   const [hunterShotSeq, setHunterShotSeq] = useState(0);
   const [hunterShot, setHunterShot] = useState<HunterShotPayload | null>(null);
+  const [scissorThrownSeq, setScissorThrownSeq] = useState(0);
+  const [scissorThrown, setScissorThrown] = useState<ScissorThrownPayload | null>(null);
   const [loveArrowShotSeq, setLoveArrowShotSeq] = useState(0);
   const [loveArrowShot, setLoveArrowShot] = useState<LoveArrowShotPayload | null>(null);
   const [loveState, setLoveState] = useState<LoveStatePayload>(EMPTY_LOVE_STATE);
@@ -163,8 +164,6 @@ export function useGameSocketSync({
   const [wolfBiteDisabled, setWolfBiteDisabled] = useState(false);
 
   const [gameEnded, setGameEnded] = useState<GameEndedPayload | null>(null);
-  const [spiritWolfDecisionTargetId, setSpiritWolfDecisionTargetId] = useState<string | null>(null);
-  const [spiritWolfDecisionDeadline, setSpiritWolfDecisionDeadline] = useState<number | null>(null);
   const [elementalTargetSeq, setElementalTargetSeq] = useState(0);
   const [elementalTargetId, setElementalTargetId] = useState<string | null>(null);
   const [elementalActionMode, setElementalActionMode] = useState<"guess" | "buff">("guess");
@@ -223,8 +222,6 @@ export function useGameSocketSync({
       }
       if (newPhase === "day") {
         setWitchPendingDeathTargetIds([]);
-        setSpiritWolfDecisionTargetId(null);
-        setSpiritWolfDecisionDeadline(null);
       } else {
         setDayVotes(null);
         setDayLocked(null);
@@ -248,8 +245,6 @@ export function useGameSocketSync({
       }
       if (newPhase !== "night") {
         setWitchPendingDeathTargetIds([]);
-        setSpiritWolfDecisionTargetId(null);
-        setSpiritWolfDecisionDeadline(null);
       }
       // hunter selection is per-night; server will also emit reset, but clear locally on phase rotate
       if (newPhase !== "night") {
@@ -282,6 +277,8 @@ export function useGameSocketSync({
       // Reset shot animations on phase changes
       setHunterShot(null);
       setHunterShotSeq(0);
+      setScissorThrown(null);
+      setScissorThrownSeq(0);
       setLoveArrowShot(null);
       setLoveArrowShotSeq(0);
     };
@@ -384,8 +381,6 @@ export function useGameSocketSync({
             reason,
           };
         });
-        setSpiritWolfDecisionTargetId(null);
-        setSpiritWolfDecisionDeadline(null);
       } else if (data && !data.gameOver) {
         setGameEnded(null);
       }
@@ -407,8 +402,6 @@ export function useGameSocketSync({
 
     const handleGameStarted = () => {
       setGameEnded(null);
-      setSpiritWolfDecisionTargetId(null);
-      setSpiritWolfDecisionDeadline(null);
       setSeerResults([]);
       setCursedResult(null);
       setCursedTargetId(null);
@@ -478,8 +471,6 @@ export function useGameSocketSync({
       if (!payload?.winner) return;
       setGameEnded(payload);
       // Clear any pending per-role prompts.
-      setSpiritWolfDecisionTargetId(null);
-      setSpiritWolfDecisionDeadline(null);
     };
 
     const handleGameLogUpdated = (payload: GameLogUpdatedPayload) => {
@@ -541,16 +532,7 @@ export function useGameSocketSync({
       setProtectorTargetSeq((s) => s + 1);
     };
 
-    const handleSpiritWolfDecisionNeeded = (payload: SpiritWolfDecisionNeededPayload) => {
-      const targetId = payload?.targetId ?? null;
-      setSpiritWolfDecisionTargetId(targetId);
-      setSpiritWolfDecisionDeadline(targetId && typeof payload?.deadline === "number" ? payload.deadline : null);
-    };
 
-    const handleSpiritWolfDecisionRecorded = (_payload: SpiritWolfDecisionRecordedPayload) => {
-      setSpiritWolfDecisionTargetId(null);
-      setSpiritWolfDecisionDeadline(null);
-    };
 
     const handleWildWolfConvertedState = (payload: WildWolfConvertedStatePayload) => {
       wildWolfConvertedSelfRef.current = payload?.converted === true;
@@ -775,6 +757,12 @@ export function useGameSocketSync({
       setHunterShotSeq(s => s + 1);
     };
 
+    const handleScissorThrown = (payload: ScissorThrownPayload) => {
+      if (!payload?.actorId || !payload?.targetId) return;
+      setScissorThrown(payload);
+      setScissorThrownSeq((s) => s + 1);
+    };
+
     const handleLoveArrowShot = (payload: LoveArrowShotPayload) => {
       if (!payload?.cupidId || !payload?.targetId) return;
       setLoveArrowShot({ ...payload, timestamp: Date.now() });
@@ -979,6 +967,7 @@ export function useGameSocketSync({
 
     socket.on("hunterTargetUpdated", handleHunterTargetUpdated);
     socket.on("hunterShot", handleHunterShot);
+    socket.on("scissorThrown", handleScissorThrown);
     socket.on("loveArrowShot", handleLoveArrowShot);
     socket.on("loveStateUpdated", handleLoveStateUpdated);
 
@@ -1005,8 +994,6 @@ export function useGameSocketSync({
     socket.on("gameLogUpdated", handleGameLogUpdated);
     socket.on("rolesRevealUpdated", handleRolesRevealUpdated);
     socket.on("publicRolesRevealUpdated", handlePublicRolesRevealUpdated);
-    socket.on("spiritWolfDecisionNeeded", handleSpiritWolfDecisionNeeded);
-    socket.on("spiritWolfDecisionRecorded", handleSpiritWolfDecisionRecorded);
     socket.on("wildWolfConvertedState", handleWildWolfConvertedState);
     socket.on("elementalTargetUpdated", handleElementalTargetUpdated);
     socket.on("elementalBuffVoteStateUpdated", handleElementalBuffVoteStateUpdated);
@@ -1058,6 +1045,7 @@ export function useGameSocketSync({
 
       socket.off("hunterTargetUpdated", handleHunterTargetUpdated);
       socket.off("hunterShot", handleHunterShot);
+      socket.off("scissorThrown", handleScissorThrown);
       socket.off("loveArrowShot", handleLoveArrowShot);
       socket.off("loveStateUpdated", handleLoveStateUpdated);
 
@@ -1084,8 +1072,6 @@ export function useGameSocketSync({
       socket.off("gameLogUpdated", handleGameLogUpdated);
       socket.off("rolesRevealUpdated", handleRolesRevealUpdated);
       socket.off("publicRolesRevealUpdated", handlePublicRolesRevealUpdated);
-      socket.off("spiritWolfDecisionNeeded", handleSpiritWolfDecisionNeeded);
-      socket.off("spiritWolfDecisionRecorded", handleSpiritWolfDecisionRecorded);
       socket.off("wildWolfConvertedState", handleWildWolfConvertedState);
       socket.off("elementalTargetUpdated", handleElementalTargetUpdated);
       socket.off("elementalBuffVoteStateUpdated", handleElementalBuffVoteStateUpdated);
@@ -1132,6 +1118,8 @@ export function useGameSocketSync({
       hunterTargetId,
       hunterShotSeq,
       hunterShot,
+      scissorThrownSeq,
+      scissorThrown,
       loveArrowShotSeq,
       loveArrowShot,
       loveState,
@@ -1148,8 +1136,6 @@ export function useGameSocketSync({
       wolfMaxTargets,
       wolfBiteDisabled,
       gameEnded,
-      spiritWolfDecisionTargetId,
-      spiritWolfDecisionDeadline,
       elementalTargetSeq,
       elementalTargetId,
       elementalActionMode,
@@ -1213,6 +1199,8 @@ export function useGameSocketSync({
       hunterTargetId,
       hunterShotSeq,
       hunterShot,
+      scissorThrownSeq,
+      scissorThrown,
       loveArrowShotSeq,
       loveArrowShot,
       loveState,
@@ -1229,8 +1217,6 @@ export function useGameSocketSync({
       wolfMaxTargets,
       wolfBiteDisabled,
       gameEnded,
-      spiritWolfDecisionTargetId,
-      spiritWolfDecisionDeadline,
       elementalTargetSeq,
       elementalTargetId,
       elementalActionMode,

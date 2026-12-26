@@ -10,7 +10,7 @@ import coffeeMakerCardAsset from "../assets/C Người pha cà phê.avif";
 import linhChiCardAsset from "../assets/C Linh Chi.avif";
 import dongTrungCardAsset from "../assets/C Đông Trùng.avif";
 
-const NON_VILLAGER_ROLES = ["Dân làng", "Sói", "Bán sói", "Sói con", "Sói Dại", "Linh sói", "Kẻ bị nguyền", "Tay Buôn", "Thiên Sứ", "Trưởng làng", "Hộ nhân", "Tiên tri", "Bảo vệ", "Phù thủy", "Thợ săn", "Thần tình yêu", "Song Trùng", "Người pha cà phê", "Linh Chi", "Đông Trùng"] as const;
+const NON_VILLAGER_ROLES = ["Dân làng", "Sói", "Bán sói", "Sói con", "Sói Dại", "Sói gương", "Sói đầu đàn", "Kẻ bị nguyền", "Tay Buôn", "Thiên Sứ", "Trưởng làng", "Hộ nhân", "Tiên tri", "Bảo vệ", "Phù thủy", "Thợ săn", "Kéo thủ", "Thần tình yêu", "Song Trùng", "Người pha cà phê", "Linh Chi", "Đông Trùng"] as const;
 type NonVillagerRole = (typeof NON_VILLAGER_ROLES)[number];
 
 const SOI_MU_ROLES = ["Dân làng", "Sói", "Bảo vệ", "Phù thủy", "Tiên tri", "Trưởng làng", "Tay Buôn", "Thợ săn", "Bác sĩ ung thư", "Nam Thư", "Đàn bà", "Suy Thận"] as const;
@@ -45,9 +45,9 @@ export function getCardUrlByRoleName(roleName: string, gameMode?: string): strin
 }
 
 const getGlowColor = (role: string) => {
-  if (["Sói", "Sói con", "Sói Dại", "Linh sói", "Bán sói"].includes(role)) return "#ef4444";
+  if (["Sói", "Sói con", "Sói Dại", "Sói gương", "Sói đầu đàn", "Bán sói"].includes(role)) return "#ef4444";
   if (ELEMENTAL_ROLE_ORDER.includes(role as any)) return "#ED6E7B";
-  if (["Tiên tri", "Thợ săn"].includes(role)) return "#60a5fa";
+  if (["Tiên tri", "Thợ săn", "Kéo thủ"].includes(role)) return "#60a5fa";
   if (["Bảo vệ", "Phù thủy", "Hộ nhân", "Trưởng làng"].includes(role)) return "#34d399";
   if (["Người pha cà phê", "Linh Chi", "Đông Trùng"].includes(role)) return "#34d399";
   if (["Kẻ bị nguyền", "Thiên Sứ", "Thần tình yêu", "Tay Buôn", "Song Trùng"].includes(role)) return "#a855f7";
@@ -513,9 +513,9 @@ export default function RoleSelect() {
         </div>
       ) : (
         <div className="roleselect-grid">
-          {(["Tiên tri", "Bảo vệ", "Phù thủy", "Thợ săn", "Trưởng làng", "Hộ nhân", "Kẻ bị nguyền", "Thần tình yêu", "Người pha cà phê", "Linh Chi", "Đông Trùng"] as const).map((role) => renderRoleCard(role))}
-          {(["Bán sói", "Linh sói", "Tay Buôn", "Thiên Sứ", "Song Trùng"] as const).map((role) => renderRoleCard(role))}
-          {(["Sói", "Sói con", "Sói Dại"] as const).map((role) => renderRoleCard(role))}
+          {(["Tiên tri", "Bảo vệ", "Phù thủy", "Thợ săn", "Kéo thủ", "Trưởng làng", "Hộ nhân", "Kẻ bị nguyền", "Thần tình yêu", "Người pha cà phê", "Linh Chi", "Đông Trùng"] as const).map((role) => renderRoleCard(role))}
+          {(["Bán sói", "Tay Buôn", "Thiên Sứ", "Song Trùng"] as const).map((role) => renderRoleCard(role))}
+          {(["Sói", "Sói con", "Sói Dại", "Sói gương", "Sói đầu đàn"] as const).map((role) => renderRoleCard(role))}
           {ELEMENTAL_ROLE_ORDER.map((role) => renderRoleCard(role))}
           {renderRoleCard("Dân làng")}
         </div>

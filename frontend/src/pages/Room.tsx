@@ -55,8 +55,8 @@ interface PlayerPosition {
   y: number;
 }
 
-const NIGHT_ACTION_ROLE_ORDER: NightActionRole[] = ["Thần tình yêu", "Song Trùng", "Người pha cà phê", "Linh Chi", "Đông Trùng", "Tay Buôn", ELEMENTAL_GROUP_ROLE, "Sói", "Bảo vệ", "Hộ nhân", "Phù thủy", "Linh sói", "Thợ săn", "Tiên tri", "Kẻ bị nguyền", "Trưởng làng"];
-const WOLF_ROLES = new Set(["Sói", "Sói con", "Sói Dại", "Bán sói"]);
+const NIGHT_ACTION_ROLE_ORDER: NightActionRole[] = ["Thần tình yêu", "Song Trùng", "Người pha cà phê", "Linh Chi", "Đông Trùng", "Tay Buôn", ELEMENTAL_GROUP_ROLE, "Sói", "Bảo vệ", "Hộ nhân", "Phù thủy", "Thợ săn", "Tiên tri", "Kẻ bị nguyền", "Trưởng làng"];
+const WOLF_ROLES = new Set(["Sói", "Sói con", "Sói Dại", "Sói gương", "Bán sói"]);
 const COFFEE_HERB_ROLES = new Set(["Linh Chi", "Đông Trùng"]);
 
 
@@ -1786,11 +1786,12 @@ export default function Room() {
             case "sói": return 1;
             case "sói con": return 2;
             case "sói dại": return 3;
-            case "linh sói": return 4;
-            case "ác quỷ": return 5;
-            case "độc thủ": return 6;
-            case "gián điệp": return 7;
-            case "phò": return 8;
+            case "sói gương": return 4;
+            case "sói đầu đàn": return 5;
+            case "ác quỷ": return 6;
+            case "độc thủ": return 7;
+            case "gián điệp": return 8;
+            case "phò": return 9;
             // Phe Ba (đứng sau - xa tâm hơn)
             case "thiên sứ": return 10;
             case "thần tình yêu": return 11;

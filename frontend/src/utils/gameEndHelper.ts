@@ -41,7 +41,7 @@ export function getVillagerAndWolfRoles(
     const aliveVillagers = alivePlayers.filter((p) => {
       const role = (safeRevealedRoles[p.id] || "").toLowerCase();
       if (!role) return false;
-      const isWolf = role.includes("sói") || role.includes("wolf") || role === "spirit_wolf";
+      const isWolf = role.includes("sói") || role.includes("wolf");
       const isNeutral = role === "tay buôn" || role === "ariana" || role === "thiên sứ" || role === "angel";
       return !isWolf && !isNeutral;
     });
@@ -66,7 +66,7 @@ export function getVillagerAndWolfRoles(
     // Tìm con sói bất kỳ trong danh sách player (kể cả đã chết)
     const wolfPlayer = safePlayers.find((p) => {
       const role = (safeRevealedRoles[p.id] || "").toLowerCase();
-      return role.includes("sói") || role.includes("wolf") || role === "spirit_wolf";
+      return role.includes("sói") || role.includes("wolf");
     });
     if (wolfPlayer) {
       wolfRole = safeRevealedRoles[wolfPlayer.id] || null;
